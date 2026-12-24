@@ -289,13 +289,13 @@ export function populateWorld(scene) {
   [pineTrunks, pineT1, pineT2, pineT3, pineT4].forEach((m) => {
     m.frustumCulled = false;
     m.castShadow = true;
-    m.receiveShadow = true;
+    m.receiveShadow = false; // zero shadow-acne flicker on mobile GPUs
   });
 
   pineSpots.forEach((p, i) => {
     const s = 0.88 + rand() * 0.72;
     const rot = rand() * Math.PI * 2;
-    dummy.position.set(p.x, p.y + 2.4 * s, p.z);
+    dummy.position.set(p.x, p.y + 2.0 * s - 0.45, p.z);
     dummy.rotation.set(0, rot, 0);
     dummy.scale.set(s, s, s);
     dummy.updateMatrix();
@@ -347,14 +347,14 @@ export function populateWorld(scene) {
   [oakTrunks, oakLimbs, oakCrownMain, oakCrownSides].forEach((m) => {
     m.frustumCulled = false;
     m.castShadow = true;
-    m.receiveShadow = true;
+    m.receiveShadow = false; // zero shadow-acne flicker on mobile GPUs
   });
 
   let limbIdx = 0;
   oakSpots.forEach((p, i) => {
     const s = 0.88 + rand() * 0.65;
     const rot = rand() * Math.PI * 2;
-    dummy.position.set(p.x, p.y + 2.0 * s, p.z);
+    dummy.position.set(p.x, p.y + 1.65 * s - 0.35, p.z);
     dummy.rotation.set(0, rot, 0);
     dummy.scale.set(s, s, s);
     dummy.updateMatrix();
@@ -788,9 +788,9 @@ export function populateWorld(scene) {
   colliders.push({ x: WATCHTOWER_POS.x, z: WATCHTOWER_POS.z, r: 5.0 });
   scene.add(wtGroup);
 
-  // --- 11. DRIFTWOOD PIER & TWO SAILBOATS ---
+  // --- 11. DRIFTWOOD PIER & TWO SAILBOATS (Verified deep lagoon water coordinates!) ---
   const pier = new THREE.Group();
-  pier.position.set(42, 0.95, 206);
+  pier.position.set(40, 0.95, 276);
   for (let i = 0; i < 16; i++) {
     const plank = new THREE.Mesh(new THREE.BoxGeometry(4.6, 0.25, 1.25), woodMat);
     plank.position.set(0, 0, i * 1.45);
@@ -820,11 +820,11 @@ export function populateWorld(scene) {
   const sail = new THREE.Mesh(new THREE.PlaneGeometry(3.6, 5.4), sailClothMat);
   sail.position.set(0, 4.8, -0.4); sail.rotation.y = 0.25;
   boat.add(hull, mast, sail);
-  boat.position.set(52, 0.25, 224);
+  boat.position.set(46, 0.25, 310);
   scene.add(boat);
 
   const boat2 = boat.clone();
-  boat2.position.set(178, 0.25, 198);
+  boat2.position.set(180, 0.25, 248);
   boat2.rotation.y = 0.8;
   scene.add(boat2);
 

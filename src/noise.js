@@ -124,7 +124,7 @@ export function getTerrainHeight(x, z) {
   const dz = z / 385;
   const dist = Math.hypot(dx, dz);
   const warp = (fbm(x * 0.004 + 12.3, z * 0.004 - 7.1, 3) - 0.5) * 0.42;
-  const mainMask = Math.max(0, 1 - Math.pow(dist + warp, 2.15));
+  const mainMask = Math.max(0, 1 - Math.pow(Math.max(0, dist + warp), 2.15));
 
   const n1 = fbm(x * 0.0045 + 4.1, z * 0.0045 + 2.7, 5);
   const n2 = fbm(x * 0.015 - 9.4, z * 0.015 + 5.3, 3);

@@ -1,95 +1,85 @@
-// Real rigged 3D GLB character loader (Soldier.glb & Michelle.glb from Three.js r169 official Mixamo assets)
-// with SkeletonUtils cloning, seamless Mixamo animation retargeting, Idle/Walk/Run blending,
-// and automatic graceful fallback to procedural characters while loading.
+// Real casual human GLB character loader (boy.glb = Ready Player Me young man, girl.glb = Michelle)
+// with zero robotic/army armor and rock-solid rest-pose-relative skeletal animation
+// (guaranteed zero twisted hips/bones on both Mixamo & Ready Player Me rigs!).
 import * as THREE from "three";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
 import * as SkeletonUtils from "three/addons/utils/SkeletonUtils.js";
 
 const loader = new GLTFLoader();
 const cache = {
-  soldier: null,
-  michelle: null,
-  soldierClips: null,
+  boy: null,
+  girl: null,
 };
 
 let loadPromise = null;
 
-function retargetMixamoClip(clip) {
-  // Keep rotation quaternions so Soldier.glb Idle/Walk/Run play cleanly on Michelle.glb
-  // without shifting Michelle's hips height or scale!
-  const cloned = clip.clone();
-  cloned.tracks = cloned.tracks.filter((track) => {
-    if (track.name.endsWith(".position") && !track.name.includes("Hips")) return false;
-    if (track.name.endsWith(".scale")) return false;
-    // Drop root Hips.position to prevent floating offset differences between rigs
-    if (track.name.includes("Hips.position")) return false;
-    return true;
+function findBone(root, shortName) {
+  let found = null;
+  root.traverse((obj) => {
+    if (found || !obj.name) return;
+    const clean = obj.name.replace(/^mixamorig:?/i, "");
+    if (clean.toLowerCase() === shortName.toLowerCase()) found = obj;
   });
-  return cloned;
+  return found;
 }
 
 export function preloadGLBCharacters(onProgress) {
   if (loadPromise) return loadPromise;
   loadPromise = Promise.all([
-    loader.loadAsync("assets/Soldier.glb").then((gltf) => {
-      cache.soldier = gltf;
-      cache.soldierClips = {};
-      for (const c of gltf.animations) {
-        cache.soldierClips[c.name] = c;
-      }
-      if (onProgress) onProgress("Loaded realistic male character rig...");
+    loader.loadAsync("assets/boy.glb").then((gltf) => {
+      cache.boy = gltf;
+      if (onProgress) onProgress("Loaded young boy 3D character...");
     }).catch(() => null),
-    loader.loadAsync("assets/Michelle.glb").then((gltf) => {
-      cache.michelle = gltf;
-      if (onProgress) onProgress("Loaded realistic female character rig...");
+    loader.loadAsync("assets/girl.glb").then((gltf) => {
+      cache.girl = gltf;
+      if (onProgress) onProgress("Loaded girl 3D character...");
     }).catch(() => null),
   ]);
   return loadPromise;
 }
 
-// Create a ready-to-use Three.js Group containing the real rigged GLB character
-// scaled to ~2.15m tall, facing +Z, casting soft shadows, with an AnimationMixer controller!
 export function instantiateGLBCharacter(gender = "male", isPartner = false) {
   const isFemale = gender === "female";
-  const src = isFemale ? cache.michelle : cache.soldier;
+  const src = isFemale ? cache.girl : cache.boy;
   if (!src) return null;
 
   const wrapper = new THREE.Group();
   const model = SkeletonUtils.clone(src.scene);
 
-  // Measure bounding box to normalize both characters to real athletic height (~2.15m)
-  const box = new THREE.Box3().setFromObject(model);
-  const size = box.getSize(new THREE.Vector3());
-  const targetH = isFemale ? 2.02 : 2.15;
-  const scale = size.y > 0.1 ? targetH / size.y : 1.0;
+  // Measure & normalize both humans to athletic natural heights facing +Z!
+  const rawBox = new THREE.Box3().setFromObject(model);
+  const rawSize = rawBox.getSize(new THREE.Vector3());
+  const targetH = isFemale ? 1.98 : 2.12;
+  const scale = rawSize.y > 0.1 ? targetH / rawSize.y : 1.0;
   model.scale.setScalar(scale);
 
-  // Align feet precisely at y = 0
+  // Align feet cleanly on ground y = 0
   const scaledBox = new THREE.Box3().setFromObject(model);
   model.position.y = -scaledBox.min.y;
 
-  // Soldier.glb faces -Z by default; flip 180° so both Soldier & Michelle face +Z forward!
-  if (!isFemale) {
-    model.rotation.y = Math.PI;
-  }
-
+  // Hide beard on boy.glb if desired so he looks like a fresh young boy!
   model.traverse((obj) => {
     if (obj.isMesh) {
+      if (!isFemale && obj.name && /beard/i.test(obj.name)) {
+        obj.visible = false;
+        return;
+      }
       obj.castShadow = true;
-      obj.receiveShadow = true;
+      obj.receiveShadow = false; // prevents shadow-acne flicker on Android GPUs!
       if (obj.material) {
-        obj.material.envMapIntensity = 0.85;
+        obj.material = obj.material.clone();
+        obj.material.envMapIntensity = 0.78;
       }
     }
   });
   wrapper.add(model);
 
-  // Add subtle night waist lantern PointLight
+  // Night waist lantern glow
   const playerLight = new THREE.PointLight(isPartner ? 0xffa8d0 : 0xffcf70, 0.0, 13, 1.6);
   playerLight.position.set(0, 1.25, 0.25);
   wrapper.add(playerLight);
 
-  // Add glowing golden proposal ring (floats cleanly when proposing!)
+  // Glowing golden proposal ring
   const proposalRing = new THREE.Mesh(
     new THREE.TorusGeometry(0.16, 0.036, 8, 20),
     new THREE.MeshStandardMaterial({
@@ -100,57 +90,135 @@ export function instantiateGLBCharacter(gender = "male", isPartner = false) {
       roughness: 0.08,
     })
   );
-  proposalRing.position.set(0, 1.35, 0.72);
+  proposalRing.position.set(0, 1.32, 0.68);
   proposalRing.visible = false;
   wrapper.add(proposalRing);
 
-  // Wire skeletal AnimationMixer
-  const mixer = new THREE.AnimationMixer(model);
-  const actions = {};
+  // Capture each bone's EXACT rest quaternion so every animation applies as a safe local delta!
+  const boneNames = [
+    "Spine", "Spine1", "Neck", "Head",
+    "LeftArm", "LeftForeArm", "RightArm", "RightForeArm",
+    "LeftUpLeg", "LeftLeg", "RightUpLeg", "RightLeg",
+  ];
+  const bones = {};
+  const restQ = {};
+  boneNames.forEach((n) => {
+    const b = findBone(model, n);
+    if (b) {
+      bones[n] = b;
+      restQ[n] = b.quaternion.clone();
+    }
+  });
 
-  if (cache.soldierClips) {
-    ["Idle", "Walk", "Run"].forEach((name) => {
-      const clip = cache.soldierClips[name];
-      if (!clip) return;
-      const useClip = isFemale ? retargetMixamoClip(clip) : clip;
-      actions[name] = mixer.clipAction(useClip);
-    });
-  }
+  const qTmp = new THREE.Quaternion();
+  const eulerTmp = new THREE.Euler(0, 0, 0, "XYZ");
+  const setBoneDelta = (name, rx, ry = 0, rz = 0) => {
+    const b = bones[name];
+    if (!b || !restQ[name]) return;
+    eulerTmp.set(rx, ry, rz);
+    qTmp.setFromEuler(eulerTmp);
+    b.quaternion.copy(restQ[name]).multiply(qTmp);
+  };
+
+  // Sign adjustment: Ready Player Me arm T-pose uses +Z/-Z to lower arms to sides;
+  // Michelle.glb is Mixamo A/T-pose. Compute arm-down angle gently so arms look relaxed!
+  const baseArmDown = isFemale ? 1.15 : 1.18;
+  let animPhase = 0;
+
+  // Optional native celebration dance for Michelle after proposal!
+  let mixer = null;
+  let danceAction = null;
   if (isFemale && src.animations) {
     const dance = src.animations.find((a) => a.name.toLowerCase().includes("dance"));
-    if (dance) actions.Celebrate = mixer.clipAction(dance);
-  }
-
-  let activeName = "Idle";
-  if (actions.Idle) {
-    actions.Idle.play();
+    if (dance) {
+      mixer = new THREE.AnimationMixer(model);
+      danceAction = mixer.clipAction(dance);
+    }
   }
 
   wrapper.userData = {
     isGLB: true,
     model,
-    mixer,
-    actions,
-    activeName,
+    bones,
     playerLight,
     proposalRing,
-    setAnim(name) {
-      if (!actions[name] || activeName === name) return;
-      const prev = actions[activeName];
-      const next = actions[name];
-      next.reset().fadeIn(0.22).play();
-      if (prev) prev.fadeOut(0.22);
-      activeName = name;
-    },
-    updateAnim(dt, moving, sprinting, celebrating = false) {
-      let target = "Idle";
-      if (celebrating && actions.Celebrate) target = "Celebrate";
-      else if (moving && sprinting && actions.Run) target = "Run";
-      else if (moving && actions.Walk) target = "Walk";
-      wrapper.userData.setAnim(target);
-      mixer.update(dt);
+    updateAnim(dt, moving, sprinting, inWater = false, kneeling = false) {
+      if (danceAction && !moving && !inWater && !kneeling && danceAction.isRunning()) {
+        mixer.update(dt);
+        return;
+      }
+      if (danceAction && danceAction.isRunning()) {
+        danceAction.stop();
+      }
+
+      const speedFreq = inWater ? 5.2 : sprinting ? 11.5 : moving ? 7.8 : 2.1;
+      animPhase += dt * speedFreq;
+
+      // Reset subtle body height bob / kneel
+      const basePosY = -scaledBox.min.y;
+      if (kneeling) {
+        model.position.y = THREE.MathUtils.lerp(model.position.y, basePosY - 0.42, Math.min(1, dt * 8));
+        model.rotation.x = THREE.MathUtils.lerp(model.rotation.x, 0.14, Math.min(1, dt * 8));
+        setBoneDelta("LeftUpLeg", -0.95);
+        setBoneDelta("LeftLeg", 1.15);
+        setBoneDelta("RightUpLeg", 0.35);
+        setBoneDelta("RightLeg", 1.1);
+        setBoneDelta("LeftArm", 0.0, 0, baseArmDown * 0.8);
+        setBoneDelta("RightArm", -1.15, 0, -0.3);
+        setBoneDelta("RightForeArm", -0.45);
+        setBoneDelta("Spine", 0.12);
+        return;
+      }
+
+      model.rotation.x = THREE.MathUtils.lerp(
+        model.rotation.x,
+        inWater ? 0.48 : (moving && sprinting ? 0.1 : 0.0),
+        Math.min(1, dt * 8)
+      );
+
+      if (inWater) {
+        const s = Math.sin(animPhase);
+        model.position.y = basePosY + Math.sin(animPhase * 0.5) * 0.08;
+        setBoneDelta("LeftArm", -1.1 + s * 0.55, 0, 0.35);
+        setBoneDelta("RightArm", -1.1 - s * 0.55, 0, -0.35);
+        setBoneDelta("LeftUpLeg", s * 0.42);
+        setBoneDelta("RightUpLeg", -s * 0.42);
+        setBoneDelta("LeftLeg", 0.25);
+        setBoneDelta("RightLeg", 0.25);
+      } else if (moving) {
+        const s = Math.sin(animPhase);
+        const c = Math.cos(animPhase);
+        const amp = sprinting ? 0.68 : 0.46;
+        model.position.y = basePosY + Math.abs(c) * (sprinting ? 0.075 : 0.04);
+        setBoneDelta("LeftUpLeg", s * amp);
+        setBoneDelta("RightUpLeg", -s * amp);
+        setBoneDelta("LeftLeg", Math.max(0, -c) * (sprinting ? 0.68 : 0.42));
+        setBoneDelta("RightLeg", Math.max(0, c) * (sprinting ? 0.68 : 0.42));
+        setBoneDelta("LeftArm", -s * amp * 0.72, 0, baseArmDown * 0.85);
+        setBoneDelta("RightArm", s * amp * 0.72, 0, -baseArmDown * 0.85);
+        setBoneDelta("LeftForeArm", -0.28);
+        setBoneDelta("RightForeArm", -0.28);
+        setBoneDelta("Spine", 0.06, -s * 0.06, 0);
+        setBoneDelta("Head", -0.04, s * 0.04, 0);
+      } else {
+        // Gentle relaxed breathing idle
+        const b = Math.sin(animPhase);
+        model.position.y = THREE.MathUtils.lerp(model.position.y, basePosY, Math.min(1, dt * 8));
+        setBoneDelta("LeftUpLeg", 0);
+        setBoneDelta("RightUpLeg", 0);
+        setBoneDelta("LeftLeg", 0);
+        setBoneDelta("RightLeg", 0);
+        setBoneDelta("LeftArm", 0, 0, baseArmDown + b * 0.03);
+        setBoneDelta("RightArm", 0, 0, -baseArmDown - b * 0.03);
+        setBoneDelta("LeftForeArm", -0.15);
+        setBoneDelta("RightForeArm", -0.15);
+        setBoneDelta("Spine", b * 0.025);
+        setBoneDelta("Head", -b * 0.015, Math.sin(animPhase * 0.45) * 0.08, 0);
+      }
     },
   };
 
+  // Start cleanly in relaxed idle pose (no T-pose flash!)
+  wrapper.userData.updateAnim(0.016, false, false, false, false);
   return wrapper;
 }

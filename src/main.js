@@ -180,7 +180,9 @@ try {
 }
 
 const QUALITY_MODES = ["High", "Balanced", "Fast"];
-let qualityMode = "High";
+const isMobileDevice = window.matchMedia("(pointer: coarse)").matches || window.innerWidth < 900;
+let qualityMode = isMobileDevice ? "Balanced" : "High";
+qualityBtn.textContent = qualityMode;
 const PRESET_ORDER = ["morning", "golden", "night"];
 let currentLight = "morning";
 let isRaining = false;
@@ -1207,7 +1209,7 @@ function animate() {
   if (ud.playerLight) ud.playerLight.intensity = currentLight === "night" ? 3.8 : currentLight === "golden" ? 1.2 : 0.0;
 
   if (ud.isGLB) {
-    ud.updateAnim(dt, moving, sprinting, false);
+    ud.updateAnim(dt, moving, sprinting, inDeepWater, false);
     if (moving && grounded && !inWaterNow) {
       footTimer -= dt;
       if (footTimer <= 0) {
@@ -1348,7 +1350,7 @@ function animate() {
     partner.rotation.y += dRot * Math.min(1, dt * 12);
     if (partner.userData.playerLight) partner.userData.playerLight.intensity = currentLight === "night" ? 2.6 : 0.0;
     if (partner.userData.isGLB) {
-      partner.userData.updateAnim(dt, Boolean(rs.mv), Boolean(rs.sp), false);
+      partner.userData.updateAnim(dt, Boolean(rs.mv), Boolean(rs.sp), Boolean(rs.sw), false);
     } else if (rs.sw) {
       const stroke = Math.sin(elapsed * 5.2);
       partner.userData.armL.rotation.x = -1.2 + stroke * 0.7;
@@ -1398,7 +1400,7 @@ function animate() {
       partner.position.y = THREE.MathUtils.lerp(partner.position.y, pTargetY, Math.min(1, dt * 10));
       if (pd.playerLight) pd.playerLight.intensity = currentLight === "night" ? 2.6 : 0.0;
       if (pd.isGLB) {
-        pd.updateAnim(dt, pMoving, pDist > 4.5, false);
+        pd.updateAnim(dt, pMoving, pDist > 4.5, pInWater, false);
       } else {
         pd.bodyPivot.position.y = Math.sin(elapsed * 2.2) * 0.025;
         if (pMoving) {
@@ -1414,7 +1416,7 @@ function animate() {
     } else {
       partner.lookAt(player.position.x, partner.position.y, player.position.z);
       if (pd.isGLB) {
-        pd.updateAnim(dt, false, false, false);
+        pd.updateAnim(dt, false, false, false, proposalOpen);
         if (pd.proposalRing) pd.proposalRing.visible = proposalOpen;
       } else if (proposalOpen) {
         pd.bodyPivot.position.y = -0.45;
