@@ -8,7 +8,8 @@
   <script type="importmap">
     {
       "imports": {
-        "three": "https://unpkg.com/three@0.169.0/build/three.module.js"
+        "three": "https://unpkg.com/three@0.169.0/build/three.module.js",
+        "three/addons/": "https://unpkg.com/three@0.169.0/examples/jsm/"
       }
     }
   </script>
@@ -16,12 +17,24 @@
 <body>
   <canvas id="game-canvas"></canvas>
 
+  <!-- Subtle Sun Lens Flare Overlay (positioned dynamically from 3D sun direction) -->
+  <div id="lens-flare" class="hidden">
+    <div class="flare-core"></div>
+    <div class="flare-ring r1"></div>
+    <div class="flare-ring r2"></div>
+    <div class="flare-streak"></div>
+  </div>
+
+  <!-- Subtle Cinematic Vignette & Underwater Tint -->
+  <div id="vignette"></div>
+  <div id="underwater-tint" class="hidden"></div>
+
   <!-- Loading Screen -->
   <div id="loader">
     <div class="loader-card">
       <div class="loader-sun"></div>
       <h1>SOLARIS WILDS</h1>
-      <p>Generating open-world archipelago...</p>
+      <p id="loader-status">Sculpting eroded archipelago &amp; shaders...</p>
       <div class="loader-bar"><div id="loader-fill"></div></div>
     </div>
   </div>
@@ -29,19 +42,22 @@
   <!-- Title Overlay -->
   <div id="title-overlay" class="hidden">
     <div class="title-card">
-      <div class="badge">OPEN-WORLD 3D ADVENTURE</div>
+      <div class="badge">REALISTIC OPEN-WORLD 3D</div>
       <h1>SOLARIS WILDS</h1>
       <p class="subtitle">
-        Explore a lush 600m island archipelago, cross misty pine ridges and sandy coves,
-        and recover all <strong>8 Solar Relics</strong> to re-ignite the Ancient Lighthouse.
+        Explore a 600m sculpted archipelago with Gerstner waves, waterfall valley,
+        fractal forests, and dynamic weather. Recover all <strong>8 Solar Relics</strong>
+        to re-ignite the Ancient Lighthouse.
       </p>
       <div class="controls-grid">
         <div><span>WASD / Arrows</span> Move</div>
         <div><span>Mouse / Drag</span> Look</div>
         <div><span>Shift</span> Sprint</div>
-        <div><span>Space</span> Jump</div>
+        <div><span>Space</span> Jump / Swim</div>
         <div><span>T</span> Time of Day</div>
+        <div><span>R</span> Rain / Clear</div>
         <div><span>V</span> Camera View</div>
+        <div><span>M</span> World Map</div>
       </div>
       <button id="play-btn" class="primary-btn">ENTER THE ISLAND</button>
     </div>
@@ -58,6 +74,7 @@
       <div class="stat-pill small">
         <span id="landmark-name">Sunlit Cove</span>
       </div>
+      <div class="stat-pill tiny" id="fps-pill" title="Frame Rate">-- FPS</div>
     </div>
 
     <div class="hud-top-right">
@@ -66,19 +83,43 @@
         <button data-light="golden" class="light-btn">Golden</button>
         <button data-light="night" class="light-btn">Night</button>
       </div>
+      <button id="rain-btn" class="icon-btn" title="Toggle Rain (R)">☀ Clear</button>
+      <button id="quality-btn" class="icon-btn" title="Graphics Quality">High</button>
       <button id="cam-btn" class="icon-btn" title="Toggle Camera (V)">3rd Person</button>
       <button id="audio-btn" class="icon-btn" title="Toggle Sound">🔊</button>
     </div>
 
-    <div id="underwater-tint" class="hidden"></div>
     <div id="oxygen-wrap" class="hidden">
       <div class="oxygen-label">BREATH</div>
       <div class="oxygen-track"><div id="oxygen-fill"></div></div>
     </div>
 
     <div class="hud-bottom-left">
-      <canvas id="minimap" width="144" height="144"></canvas>
-      <div class="coords" id="coords">X: 0  Z: 0</div>
+      <div id="minimap-box" title="Click or press M to expand map">
+        <canvas id="minimap" width="160" height="160"></canvas>
+        <div class="map-hint">M · MAP</div>
+      </div>
+      <div class="coords" id="coords">X: 0  Z: 0  Y: 0</div>
+    </div>
+
+    <!-- Expandable Full World Map Modal -->
+    <div id="worldmap-modal" class="hidden">
+      <div class="worldmap-card">
+        <div class="worldmap-header">
+          <div>
+            <span class="badge small">ARCHIPELAGO ATLAS</span>
+            <h3>Solaris Wilds — 600m × 600m</h3>
+          </div>
+          <button id="close-map-btn" class="icon-btn">✕ Close</button>
+        </div>
+        <canvas id="worldmap-canvas" width="520" height="520"></canvas>
+        <div class="map-legend">
+          <span><i class="dot relic"></i> Solar Relic</span>
+          <span><i class="dot player"></i> Explorer</span>
+          <span><i class="dot water"></i> Waterfall / River</span>
+          <span><i class="dot landmark"></i> Landmark</span>
+        </div>
+      </div>
     </div>
 
     <div id="toast" class="toast hidden"></div>
