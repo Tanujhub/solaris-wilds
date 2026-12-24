@@ -1,16 +1,30 @@
 import * as THREE from "three";
 import { getTerrainHeight, mulberry32, LANDMARKS } from "./noise.js";
+import {
+  createBarkTexture,
+  createFoliageTexture,
+  createStoneTexture,
+  createWoodPlankTexture,
+  createRockTexture,
+} from "./textures.js";
 
 export function populateWorld(scene) {
   const rand = mulberry32(20261224);
   const dummy = new THREE.Object3D();
 
+  const barkTex = createBarkTexture();
+  const pineLeafTex = createFoliageTexture("#214a2d", "#3a7342");
+  const oakLeafTex = createFoliageTexture("#457d32", "#69a844");
+  const stoneTex = createStoneTexture();
+  const woodTex = createWoodPlankTexture();
+  const rockTex = createRockTexture();
+
   // --- 1. PINE TREES (Instanced) ---
   const pineCount = 260;
   const trunkGeo = new THREE.CylinderGeometry(0.26, 0.42, 4.2, 6);
-  const trunkMat = new THREE.MeshStandardMaterial({ color: 0x5c3d28, roughness: 0.95 });
+  const trunkMat = new THREE.MeshStandardMaterial({ map: barkTex, roughness: 0.95 });
   const coneGeo = new THREE.ConeGeometry(2.5, 4.8, 7);
-  const pineFoliageMat = new THREE.MeshStandardMaterial({ color: 0x265232, roughness: 0.85 });
+  const pineFoliageMat = new THREE.MeshStandardMaterial({ map: pineLeafTex, roughness: 0.86 });
 
   const pineTrunks = new THREE.InstancedMesh(trunkGeo, trunkMat, pineCount);
   const pineTier1 = new THREE.InstancedMesh(coneGeo, pineFoliageMat, pineCount);
@@ -64,7 +78,7 @@ export function populateWorld(scene) {
   const oakCount = 110;
   const oakTrunkGeo = new THREE.CylinderGeometry(0.32, 0.55, 3.8, 7);
   const oakCanopyGeo = new THREE.DodecahedronGeometry(3.2, 1);
-  const oakFoliageMat = new THREE.MeshStandardMaterial({ color: 0x4f8a36, roughness: 0.88 });
+  const oakFoliageMat = new THREE.MeshStandardMaterial({ map: oakLeafTex, roughness: 0.88 });
 
   const oakTrunks = new THREE.InstancedMesh(oakTrunkGeo, trunkMat, oakCount);
   const oakCanopies = new THREE.InstancedMesh(oakCanopyGeo, oakFoliageMat, oakCount);
@@ -139,7 +153,7 @@ export function populateWorld(scene) {
   // --- 4. COASTAL & ALPINE ROCKS (Instanced) ---
   const rockCount = 150;
   const rockGeo = new THREE.DodecahedronGeometry(1.5, 0);
-  const rockMat = new THREE.MeshStandardMaterial({ color: 0x7d7b74, roughness: 0.95 });
+  const rockMat = new THREE.MeshStandardMaterial({ map: rockTex, roughness: 0.95 });
   const rockMesh = new THREE.InstancedMesh(rockGeo, rockMat, rockCount);
   rockMesh.castShadow = true;
   rockMesh.receiveShadow = true;
@@ -171,7 +185,7 @@ export function populateWorld(scene) {
   const lhY = getTerrainHeight(lhX, lhZ);
   lh.position.set(lhX, lhY, lhZ);
 
-  const stoneMat = new THREE.MeshStandardMaterial({ color: 0xd8d2c5, roughness: 0.85 });
+  const stoneMat = new THREE.MeshStandardMaterial({ map: stoneTex, color: 0xe6e0d5, roughness: 0.86 });
   const redMat = new THREE.MeshStandardMaterial({ color: 0xb83c2e, roughness: 0.72 });
   const darkMetal = new THREE.MeshStandardMaterial({ color: 0x222930, roughness: 0.45, metalness: 0.7 });
 
@@ -236,7 +250,7 @@ export function populateWorld(scene) {
   const ty = getTerrainHeight(tx, tz);
   temple.position.set(tx, ty, tz);
 
-  const ruinMat = new THREE.MeshStandardMaterial({ color: 0xb9b2a1, roughness: 0.9 });
+  const ruinMat = new THREE.MeshStandardMaterial({ map: stoneTex, color: 0xc2bbaa, roughness: 0.92 });
   const platform = new THREE.Mesh(new THREE.CylinderGeometry(11.5, 13.0, 1.4, 8), ruinMat);
   platform.position.y = 0.7;
   platform.receiveShadow = true;
@@ -258,7 +272,7 @@ export function populateWorld(scene) {
 
   // --- 7. LANDMARK: WOODEN DRIFTWOOD PIER ---
   const pier = new THREE.Group();
-  const woodMat = new THREE.MeshStandardMaterial({ color: 0x735238, roughness: 0.92 });
+  const woodMat = new THREE.MeshStandardMaterial({ map: woodTex, roughness: 0.92 });
   pier.position.set(34, 0.95, 114);
   for (let i = 0; i < 16; i++) {
     const plank = new THREE.Mesh(new THREE.BoxGeometry(4.6, 0.25, 1.25), woodMat);

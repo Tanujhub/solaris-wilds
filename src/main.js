@@ -19,6 +19,9 @@ const camBtn = document.getElementById("cam-btn");
 const audioBtn = document.getElementById("audio-btn");
 const minimapCanvas = document.getElementById("minimap");
 const minimapCtx = minimapCanvas.getContext("2d");
+const oxygenWrap = document.getElementById("oxygen-wrap");
+const oxygenFill = document.getElementById("oxygen-fill");
+const underwaterTint = document.getElementById("underwater-tint");
 const victoryOverlay = document.getElementById("victory-overlay");
 const victoryTimeEl = document.getElementById("victory-time");
 const keepExploringBtn = document.getElementById("keep-exploring-btn");
@@ -56,44 +59,110 @@ env.applyPreset(currentLight, renderer, water.material);
 // --- Player Character ---
 function createPlayerMesh() {
   const g = new THREE.Group();
-  const tunicMat = new THREE.MeshStandardMaterial({ color: 0x2a7b88, roughness: 0.72 });
-  const skinMat = new THREE.MeshStandardMaterial({ color: 0xe6bc98, roughness: 0.8 });
-  const packMat = new THREE.MeshStandardMaterial({ color: 0x7c4f2b, roughness: 0.88 });
-  const scarfMat = new THREE.MeshStandardMaterial({ color: 0xe8a038, roughness: 0.7 });
-  const darkMat = new THREE.MeshStandardMaterial({ color: 0x2b3036, roughness: 0.85 });
+  const tunicMat = new THREE.MeshStandardMaterial({ color: 0x226f7d, roughness: 0.72 });
+  const skinMat = new THREE.MeshStandardMaterial({ color: 0xe6bc98, roughness: 0.78 });
+  const leatherMat = new THREE.MeshStandardMaterial({ color: 0x6b4226, roughness: 0.86 });
+  const scarfMat = new THREE.MeshStandardMaterial({ color: 0xf0a83a, roughness: 0.68 });
+  const pantsMat = new THREE.MeshStandardMaterial({ color: 0x353b42, roughness: 0.88 });
+  const bootMat = new THREE.MeshStandardMaterial({ color: 0x2c1d14, roughness: 0.9 });
+  const hairMat = new THREE.MeshStandardMaterial({ color: 0x2a1c14, roughness: 0.92 });
+  const rollMat = new THREE.MeshStandardMaterial({ color: 0x5d7a47, roughness: 0.9 });
 
-  const body = new THREE.Mesh(new THREE.CapsuleGeometry(0.42, 0.78, 6, 12), tunicMat);
-  body.position.y = 1.15;
-  body.castShadow = true;
-  g.add(body);
+  // Torso & Belt
+  const torso = new THREE.Mesh(new THREE.BoxGeometry(0.68, 0.82, 0.4), tunicMat);
+  torso.position.y = 1.25;
+  torso.castShadow = true;
+  g.add(torso);
 
-  const head = new THREE.Mesh(new THREE.SphereGeometry(0.32, 12, 12), skinMat);
-  head.position.y = 2.02;
+  const belt = new THREE.Mesh(new THREE.BoxGeometry(0.71, 0.12, 0.43), leatherMat);
+  belt.position.y = 0.92;
+  g.add(belt);
+
+  // Head, Hair, Eyes & Explorer Hat
+  const head = new THREE.Mesh(new THREE.BoxGeometry(0.46, 0.48, 0.46), skinMat);
+  head.position.y = 1.98;
   head.castShadow = true;
   g.add(head);
 
-  const hat = new THREE.Mesh(new THREE.ConeGeometry(0.42, 0.32, 10), packMat);
-  hat.position.y = 2.34;
-  g.add(hat);
+  const hair = new THREE.Mesh(new THREE.BoxGeometry(0.49, 0.18, 0.49), hairMat);
+  hair.position.y = 2.16;
+  g.add(hair);
 
-  const scarf = new THREE.Mesh(new THREE.TorusGeometry(0.28, 0.08, 6, 14), scarfMat);
+  const eyeMat = new THREE.MeshBasicMaterial({ color: 0x11161c });
+  const eyeL = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.06, 0.04), eyeMat);
+  eyeL.position.set(-0.1, 2.0, 0.23);
+  const eyeR = eyeL.clone();
+  eyeR.position.x = 0.1;
+  g.add(eyeL, eyeR);
+
+  const brim = new THREE.Mesh(new THREE.CylinderGeometry(0.5, 0.54, 0.06, 12), leatherMat);
+  brim.position.y = 2.24;
+  brim.castShadow = true;
+  g.add(brim);
+
+  const hatTop = new THREE.Mesh(new THREE.CylinderGeometry(0.24, 0.3, 0.26, 10), leatherMat);
+  hatTop.position.y = 2.38;
+  g.add(hatTop);
+
+  // Scarf
+  const scarf = new THREE.Mesh(new THREE.TorusGeometry(0.26, 0.075, 6, 14), scarfMat);
   scarf.rotation.x = Math.PI / 2;
-  scarf.position.y = 1.72;
+  scarf.position.y = 1.7;
   g.add(scarf);
 
-  const pack = new THREE.Mesh(new THREE.BoxGeometry(0.54, 0.62, 0.32), packMat);
-  pack.position.set(0, 1.28, -0.4);
+  // Backpack & Bedroll
+  const pack = new THREE.Mesh(new THREE.BoxGeometry(0.52, 0.58, 0.28), leatherMat);
+  pack.position.set(0, 1.28, -0.34);
   pack.castShadow = true;
   g.add(pack);
 
-  const legGeo = new THREE.BoxGeometry(0.22, 0.7, 0.24);
-  const legL = new THREE.Mesh(legGeo, darkMat);
-  legL.position.set(-0.18, 0.38, 0);
-  const legR = legL.clone();
-  legR.position.x = 0.18;
+  const bedroll = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.11, 0.56, 8), rollMat);
+  bedroll.rotation.z = Math.PI / 2;
+  bedroll.position.set(0, 1.62, -0.34);
+  g.add(bedroll);
+
+  // Articulated Arms
+  const armGeo = new THREE.BoxGeometry(0.2, 0.66, 0.2);
+  const armL = new THREE.Group();
+  armL.position.set(-0.46, 1.56, 0);
+  const armLM = new THREE.Mesh(armGeo, tunicMat);
+  armLM.position.y = -0.28;
+  armLM.castShadow = true;
+  const handL = new THREE.Mesh(new THREE.BoxGeometry(0.17, 0.16, 0.17), skinMat);
+  handL.position.y = -0.62;
+  armL.add(armLM, handL);
+
+  const armR = new THREE.Group();
+  armR.position.set(0.46, 1.56, 0);
+  const armRM = new THREE.Mesh(armGeo, tunicMat);
+  armRM.position.y = -0.28;
+  armRM.castShadow = true;
+  const handR = handL.clone();
+  armR.add(armRM, handR);
+  g.add(armL, armR);
+
+  // Articulated Legs & Boots
+  const legGeo = new THREE.BoxGeometry(0.24, 0.62, 0.24);
+  const bootGeo = new THREE.BoxGeometry(0.25, 0.18, 0.32);
+  const legL = new THREE.Group();
+  legL.position.set(-0.18, 0.82, 0);
+  const legLM = new THREE.Mesh(legGeo, pantsMat);
+  legLM.position.y = -0.31;
+  legLM.castShadow = true;
+  const bootL = new THREE.Mesh(bootGeo, bootMat);
+  bootL.position.set(0, -0.68, 0.04);
+  legL.add(legLM, bootL);
+
+  const legR = new THREE.Group();
+  legR.position.set(0.18, 0.82, 0);
+  const legRM = new THREE.Mesh(legGeo, pantsMat);
+  legRM.position.y = -0.31;
+  legRM.castShadow = true;
+  const bootR = bootL.clone();
+  legR.add(legRM, bootR);
   g.add(legL, legR);
 
-  g.userData = { legL, legR };
+  g.userData = { legL, legR, armL, armR };
   return g;
 }
 
@@ -142,6 +211,12 @@ function drawMinimap() {
     minimapCtx.arc(mx, my, 3.2, 0, Math.PI * 2);
     minimapCtx.fill();
   }
+  // Compass N label
+  minimapCtx.fillStyle = "rgba(255,255,255,0.85)";
+  minimapCtx.font = "bold 10px sans-serif";
+  minimapCtx.textAlign = "center";
+  minimapCtx.fillText("N", minimapSize / 2, 11);
+
   // Player arrow
   const [px, py] = toMap(player.position.x, player.position.z);
   minimapCtx.save();
@@ -168,6 +243,7 @@ let grounded = false;
 let camYaw = 0;
 let camPitch = 0.24;
 let toastTimer = 0;
+let oxygen = 100;
 
 relicTotalEl.textContent = String(worldProps.relics.length);
 
@@ -388,16 +464,39 @@ function animate() {
   player.position.x = THREE.MathUtils.clamp(player.position.x, -bound, bound);
   player.position.z = THREE.MathUtils.clamp(player.position.z, -bound, bound);
 
-  // Terrain / Water height & Jump Physics
+  // Terrain / Water height, Swimming & Drowning Physics
   const terrainY = getTerrainHeight(player.position.x, player.position.z);
-  const floorY = Math.max(WATER_LEVEL - 0.55, terrainY);
+  const waterDepth = WATER_LEVEL - terrainY;
+  const inDeepWater = waterDepth > 1.05;
+  const swimFloorY = WATER_LEVEL - 1.15;
+  const floorY = inDeepWater ? swimFloorY : terrainY;
 
-  if ((keys["Space"] || touchJump) && grounded) {
-    vy = 13.5;
-    grounded = false;
-    sound.playJump();
+  if (inDeepWater) {
+    // Drain oxygen slowly while swimming in deep water
+    oxygen = Math.max(0, oxygen - (sprinting ? 11 : 6.5) * dt);
+    oxygenWrap.classList.remove("hidden");
+    oxygenFill.style.width = `${oxygen}%`;
+    underwaterTint.classList.toggle("hidden", player.position.y > WATER_LEVEL - 0.85);
+
+    if (oxygen <= 0) {
+      player.position.set(spawnX, Math.max(WATER_LEVEL + 0.5, getTerrainHeight(spawnX, spawnZ)), spawnZ);
+      oxygen = 100;
+      vy = 0;
+      showToast("⚠ Ran out of breath! Returned to Sunlit Cove.", 3.2);
+    }
+  } else {
+    oxygen = Math.min(100, oxygen + 28 * dt);
+    if (oxygen >= 99) oxygenWrap.classList.add("hidden");
+    oxygenFill.style.width = `${oxygen}%`;
+    underwaterTint.classList.add("hidden");
   }
-  vy -= 29.0 * dt;
+
+  if ((keys["Space"] || touchJump) && (grounded || inDeepWater)) {
+    vy = inDeepWater ? 6.5 : 13.5;
+    grounded = false;
+    if (!inDeepWater) sound.playJump();
+  }
+  vy -= (inDeepWater ? 11.0 : 29.0) * dt;
   player.position.y += vy * dt;
 
   if (player.position.y <= floorY) {
@@ -406,18 +505,28 @@ function animate() {
     grounded = true;
   }
 
-  // Simple walk cycle animation
-  const { legL, legR } = player.userData;
-  if (moving && grounded) {
-    const swing = Math.sin(elapsed * (sprinting ? 14 : 9.5)) * 0.55;
+  // Smooth Walk / Swim Animation
+  const { legL, legR, armL, armR } = player.userData;
+  if (inDeepWater) {
+    const stroke = Math.sin(elapsed * 5.2);
+    armL.rotation.x = -1.2 + stroke * 0.7;
+    armR.rotation.x = -1.2 - stroke * 0.7;
+    legL.rotation.x = stroke * 0.45;
+    legR.rotation.x = -stroke * 0.45;
+  } else if (moving && grounded) {
+    const swing = Math.sin(elapsed * (sprinting ? 14 : 9.5)) * 0.62;
     legL.rotation.x = swing;
     legR.rotation.x = -swing;
+    armL.rotation.x = -swing * 0.85;
+    armR.rotation.x = swing * 0.85;
   } else {
     legL.rotation.x *= 0.85;
     legR.rotation.x *= 0.85;
+    armL.rotation.x *= 0.85;
+    armR.rotation.x *= 0.85;
   }
 
-  sound.playFootstep(dt, moving, sprinting, grounded);
+  sound.playFootstep(dt, moving && !inDeepWater, sprinting, grounded);
 
   // Camera follow (3rd person vs 1st person)
   if (firstPerson) {
