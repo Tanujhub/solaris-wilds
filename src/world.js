@@ -14,7 +14,7 @@ export const LIGHT_PRESETS = {
     skyTop: 0x2268c2,
     skyHorizon: 0xbde2f8,
     fogColor: 0xb8dcf2,
-    fogDensity: 0.0014,
+    fogDensity: 0.00105,
     sunColor: 0xfff5d8,
     sunIntensity: 2.55,
     sunPos: new THREE.Vector3(165, 138, 115),
@@ -35,7 +35,7 @@ export const LIGHT_PRESETS = {
     skyTop: 0x243b70,
     skyHorizon: 0xff9e5e,
     fogColor: 0xe39567,
-    fogDensity: 0.0018,
+    fogDensity: 0.00135,
     sunColor: 0xffaa58,
     sunIntensity: 2.85,
     sunPos: new THREE.Vector3(-215, 52, 125),
@@ -56,7 +56,7 @@ export const LIGHT_PRESETS = {
     skyTop: 0x040914,
     skyHorizon: 0x152742,
     fogColor: 0x0c1b30,
-    fogDensity: 0.0022,
+    fogDensity: 0.00175,
     sunColor: 0xa4c3ff,
     sunIntensity: 0.95,
     sunPos: new THREE.Vector3(-125, 138, -135),
@@ -99,15 +99,15 @@ function makeMicroNoiseTex() {
 
 // Bake a 128×128 Float/UnsignedByte heightmap DataTexture of the island for real-time water depth & shoreline foam!
 export function createHeightDataTexture() {
-  const res = 128;
+  const res = 192;
   const data = new Uint8Array(res * res * 4);
   for (let z = 0; z < res; z++) {
     for (let x = 0; x < res; x++) {
       const wx = (x / (res - 1) - 0.5) * WORLD_SIZE;
       const wz = (z / (res - 1) - 0.5) * WORLD_SIZE;
       const h = getTerrainHeight(wx, wz);
-      // Map [-14 .. +56] to [0 .. 255]
-      const norm = Math.max(0, Math.min(1, (h + 14) / 70));
+      // Map [-15 .. +65] to [0 .. 255]
+      const norm = Math.max(0, Math.min(1, (h + 15) / 80));
       const byteVal = Math.round(norm * 255);
       const i = (z * res + x) * 4;
       data[i] = byteVal;
@@ -131,8 +131,8 @@ export function createEnvironment(scene, renderer) {
   sunLight.castShadow = true;
   sunLight.shadow.mapSize.set(2048, 2048);
   sunLight.shadow.camera.near = 20;
-  sunLight.shadow.camera.far = 780;
-  const s = 260;
+  sunLight.shadow.camera.far = 1100;
+  const s = 340;
   sunLight.shadow.camera.left = -s;
   sunLight.shadow.camera.right = s;
   sunLight.shadow.camera.top = s;
@@ -147,7 +147,7 @@ export function createEnvironment(scene, renderer) {
   scene.fog = new THREE.FogExp2(0xb8dcf2, 0.0021);
 
   // Physically styled Rayleigh/Mie Gradient Sky Dome
-  const skyGeo = new THREE.SphereGeometry(880, 32, 22);
+  const skyGeo = new THREE.SphereGeometry(1320, 32, 22);
   const skyMat = new THREE.ShaderMaterial({
     side: THREE.BackSide,
     depthWrite: false,
@@ -205,7 +205,7 @@ export function createEnvironment(scene, renderer) {
   for (let i = 0; i < starCount; i++) {
     const theta = rand() * Math.PI * 2;
     const phi = Math.acos(rand() * 0.92 + 0.08);
-    const r = 790;
+    const r = 1180;
     starPos[i * 3] = r * Math.sin(phi) * Math.cos(theta);
     starPos[i * 3 + 1] = r * Math.cos(phi);
     starPos[i * 3 + 2] = r * Math.sin(phi) * Math.sin(theta);
@@ -244,7 +244,7 @@ export function createEnvironment(scene, renderer) {
       m.position.set((j - puffs * 0.5) * 9.5, (rand() - 0.5) * 3.2, (rand() - 0.5) * 7.5);
       cluster.add(m);
     }
-    cluster.position.set((rand() - 0.5) * 920, 96 + rand() * 54, (rand() - 0.5) * 920);
+    cluster.position.set((rand() - 0.5) * 1450, 118 + rand() * 64, (rand() - 0.5) * 1450);
     cluster.userData.speed = 1.6 + rand() * 2.6;
     cloudGroup.add(cluster);
   }
@@ -362,7 +362,7 @@ export function createEnvironment(scene, renderer) {
 }
 
 export function createTerrain(scene) {
-  const segs = 220;
+  const segs = 236;
   const geo = new THREE.PlaneGeometry(WORLD_SIZE, WORLD_SIZE, segs, segs);
   geo.rotateX(-Math.PI / 2);
 
@@ -473,7 +473,7 @@ export function createTerrain(scene) {
 
 // Gerstner Wave Ocean Shader with depth-based color, real shoreline foam, caustics, Fresnel, player ripples & rain splashes!
 export function createWater(scene, heightTex) {
-  const geo = new THREE.PlaneGeometry(1800, 1800, 160, 160);
+  const geo = new THREE.PlaneGeometry(2600, 2600, 168, 168);
   geo.rotateX(-Math.PI / 2);
 
   const mat = new THREE.ShaderMaterial({
@@ -558,7 +558,7 @@ export function createWater(scene, heightTex) {
         float terrainH = -12.0;
         if (uv.x > 0.0 && uv.x < 1.0 && uv.y > 0.0 && uv.y < 1.0) {
           float enc = texture2D(uHeightTex, uv).r;
-          terrainH = enc * 70.0 - 14.0;
+          terrainH = enc * 80.0 - 15.0;
         }
         float depth = max(0.0, vWorldPos.y - terrainH);
 

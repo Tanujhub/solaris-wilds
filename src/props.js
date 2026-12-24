@@ -5,6 +5,9 @@ import {
   CAMPFIRE_POS,
   LIGHTHOUSE_POS,
   TEMPLE_POS,
+  VILLAGE_POS,
+  WINDMILL_POS,
+  WATCHTOWER_POS,
   getTerrainHeight,
   mulberry32,
   poissonScatter,
@@ -242,11 +245,14 @@ export function populateWorld(scene) {
   const softSpriteTex = createSoftParticleTexture();
 
   const clearLandmarkZones = (x, z) => {
-    if (Math.hypot(x - LIGHTHOUSE_POS.x, z - LIGHTHOUSE_POS.z) < 26) return false;
-    if (Math.hypot(x - TEMPLE_POS.x, z - TEMPLE_POS.z) < 24) return false;
-    if (Math.hypot(x - 0, z - 142) < 22) return false;
-    if (Math.hypot(x - CAMPFIRE_POS.x, z - CAMPFIRE_POS.z) < 12) return false;
-    if (Math.hypot(x - WATERFALL_POS.x, z - WATERFALL_POS.z) < 18) return false;
+    if (Math.hypot(x - LIGHTHOUSE_POS.x, z - LIGHTHOUSE_POS.z) < 28) return false;
+    if (Math.hypot(x - TEMPLE_POS.x, z - TEMPLE_POS.z) < 26) return false;
+    if (Math.hypot(x - VILLAGE_POS.x, z - VILLAGE_POS.z) < 38) return false;
+    if (Math.hypot(x - WINDMILL_POS.x, z - WINDMILL_POS.z) < 24) return false;
+    if (Math.hypot(x - WATCHTOWER_POS.x, z - WATCHTOWER_POS.z) < 22) return false;
+    if (Math.hypot(x - 0, z - 176) < 24) return false;
+    if (Math.hypot(x - CAMPFIRE_POS.x, z - CAMPFIRE_POS.z) < 14) return false;
+    if (Math.hypot(x - WATERFALL_POS.x, z - WATERFALL_POS.z) < 20) return false;
     return true;
   };
 
@@ -259,8 +265,8 @@ export function populateWorld(scene) {
   });
 
   // --- 1. PINE TREES (Zero-Glitch Sculpted 3D Scalloped Tiers + Bark Trunks) ---
-  const pineSpots = poissonScatter(rand, 290, 4200, 680, 14.5, (x, z, y) =>
-    y > 7.5 && y < 29.0 && clearLandmarkZones(x, z)
+  const pineSpots = poissonScatter(rand, 360, 5600, 960, 16.5, (x, z, y) =>
+    y > 7.5 && y < 32.0 && clearLandmarkZones(x, z)
   );
   const pineTrunkGeo = new THREE.CylinderGeometry(0.24, 0.46, 5.2, 7);
   const tier1Geo = createPineTierGeo(3.2, 4.0, 1.1);
@@ -318,8 +324,8 @@ export function populateWorld(scene) {
   scene.add(pineTrunks, pineT1, pineT2, pineT3, pineT4);
 
   // --- 2. FRACTAL BRANCHING OAK TREES (Trunk + 3 Limbs + Lush 3D Sculpted Canopies!) ---
-  const oakSpots = poissonScatter(rand, 130, 3200, 660, 17.5, (x, z, y) =>
-    y > 2.8 && y < 18.0 && clearLandmarkZones(x, z)
+  const oakSpots = poissonScatter(rand, 165, 4200, 940, 19.5, (x, z, y) =>
+    y > 2.8 && y < 19.5 && clearLandmarkZones(x, z)
   );
   const oakTrunkGeo = new THREE.CylinderGeometry(0.32, 0.58, 4.4, 8);
   const limbGeo = new THREE.CylinderGeometry(0.11, 0.25, 3.4, 6);
@@ -414,13 +420,14 @@ export function populateWorld(scene) {
     }
   };
 
-  // Dense lush patches near spawn, camp, meadows & temple + broad island coverage
-  addGrassCluster(0, 128, 52, 480);
-  addGrassCluster(CAMPFIRE_POS.x, CAMPFIRE_POS.z, 40, 320);
-  addGrassCluster(118, 62, 65, 420);
-  addGrassCluster(TEMPLE_POS.x, TEMPLE_POS.z, 55, 360);
-  addGrassCluster(-138, 92, 55, 280);
-  addGrassCluster(0, 0, 290, grassCount - gIdx);
+  // Dense lush patches near spawn, camp, village, windmill, temple & wide island coverage
+  addGrassCluster(0, 160, 62, 460);
+  addGrassCluster(CAMPFIRE_POS.x, CAMPFIRE_POS.z, 48, 300);
+  addGrassCluster(VILLAGE_POS.x, VILLAGE_POS.z, 68, 360);
+  addGrassCluster(WINDMILL_POS.x, WINDMILL_POS.z, 56, 320);
+  addGrassCluster(TEMPLE_POS.x, TEMPLE_POS.z, 62, 340);
+  addGrassCluster(-186, 118, 60, 260);
+  addGrassCluster(0, 0, 440, grassCount - gIdx);
   grassMesh.count = gIdx;
   scene.add(grassMesh);
 
@@ -703,9 +710,87 @@ export function populateWorld(scene) {
     new THREE.PointsMaterial({ color: 0xe6f6ff, size: 7.5, map: softSpriteTex, transparent: true, opacity: 0.42, depthWrite: false })
   ));
 
-  // --- 11. DRIFTWOOD PIER & BOBBING BOAT ---
+  // --- 11B. HARBOR FISHING VILLAGE (6 Cottages + Stone Well + Glowing Windows!) ---
+  const villageGroup = new THREE.Group();
+  const wallMat = new THREE.MeshStandardMaterial({ map: stonePBR.map, normalMap: stonePBR.normalMap, color: 0xefe6d5, roughness: 0.88 });
+  const roofMat = new THREE.MeshStandardMaterial({ color: 0x9b3b2e, roughness: 0.78 });
+  const winGlowMat = new THREE.MeshStandardMaterial({ color: 0xffebb0, emissive: 0xffa834, emissiveIntensity: 1.4, roughness: 0.25 });
+  const cottageSpots = [
+    { x: -18, z: -12, r: 0.3 }, { x: 14, z: -16, r: -0.4 },
+    { x: -22, z: 14, r: 1.1 },  { x: 18, z: 12, r: -1.2 },
+    { x: 2, z: -26, r: 0.0 },   { x: -4, z: 24, r: Math.PI },
+  ];
+  cottageSpots.forEach((sp) => {
+    const cx = VILLAGE_POS.x + sp.x, cz = VILLAGE_POS.z + sp.z;
+    const cy = getTerrainHeight(cx, cz);
+    const house = new THREE.Group();
+    house.position.set(cx, cy, cz);
+    house.rotation.y = sp.r;
+    const body = new THREE.Mesh(new THREE.BoxGeometry(8.5, 5.2, 6.8), wallMat);
+    body.position.y = 2.6; body.castShadow = true; body.receiveShadow = true;
+    const roof = new THREE.Mesh(new THREE.ConeGeometry(6.6, 4.0, 4), roofMat);
+    roof.rotation.y = Math.PI / 4; roof.position.y = 7.0; roof.castShadow = true;
+    const door = new THREE.Mesh(new THREE.BoxGeometry(1.5, 2.7, 0.25), woodMat);
+    door.position.set(0, 1.35, 3.42);
+    const winL = new THREE.Mesh(new THREE.BoxGeometry(1.4, 1.3, 0.2), winGlowMat);
+    winL.position.set(-2.3, 2.9, 3.42);
+    const winR = winL.clone(); winR.position.x = 2.3;
+    const chim = new THREE.Mesh(new THREE.BoxGeometry(1.0, 2.4, 1.0), stoneMat);
+    chim.position.set(2.4, 6.6, -1.2);
+    house.add(body, roof, door, winL, winR, chim);
+    villageGroup.add(house);
+    colliders.push({ x: cx, z: cz, r: 4.8 });
+  });
+  // Central village stone well
+  const wellY = getTerrainHeight(VILLAGE_POS.x, VILLAGE_POS.z);
+  const well = new THREE.Mesh(new THREE.CylinderGeometry(2.1, 2.3, 1.4, 10), stoneMat);
+  well.position.set(VILLAGE_POS.x, wellY + 0.7, VILLAGE_POS.z);
+  villageGroup.add(well);
+  colliders.push({ x: VILLAGE_POS.x, z: VILLAGE_POS.z, r: 2.3 });
+  scene.add(villageGroup);
+
+  // --- 11C. GIANT MEADOW WINDMILL (Rotating Wooden Canvas Sails!) ---
+  const wmGroup = new THREE.Group();
+  const wmY = getTerrainHeight(WINDMILL_POS.x, WINDMILL_POS.z);
+  wmGroup.position.set(WINDMILL_POS.x, wmY, WINDMILL_POS.z);
+  const wmTower = new THREE.Mesh(new THREE.CylinderGeometry(3.2, 5.2, 18, 10), wallMat);
+  wmTower.position.y = 9; wmTower.castShadow = true; wmTower.receiveShadow = true;
+  const wmCap = new THREE.Mesh(new THREE.ConeGeometry(3.8, 3.6, 10), roofMat);
+  wmCap.position.y = 19.8;
+  const sailPivot = new THREE.Group();
+  sailPivot.position.set(0, 15.2, 3.8);
+  const sailClothMat = new THREE.MeshStandardMaterial({ color: 0xf4ecd8, roughness: 0.9, side: THREE.DoubleSide });
+  for (let i = 0; i < 4; i++) {
+    const arm = new THREE.Group();
+    arm.rotation.z = (i * Math.PI) / 2;
+    const spar = new THREE.Mesh(new THREE.BoxGeometry(0.35, 11.5, 0.28), woodMat);
+    spar.position.y = 5.6;
+    const cloth = new THREE.Mesh(new THREE.PlaneGeometry(2.4, 8.8), sailClothMat);
+    cloth.position.set(1.25, 6.4, 0.12);
+    arm.add(spar, cloth);
+    sailPivot.add(arm);
+  }
+  wmGroup.add(wmTower, wmCap, sailPivot);
+  colliders.push({ x: WINDMILL_POS.x, z: WINDMILL_POS.z, r: 5.2 });
+  scene.add(wmGroup);
+
+  // --- 11D. ANCIENT STONE WATCHTOWER (NW Ridge + Rooftop Brazier!) ---
+  const wtGroup = new THREE.Group();
+  const wtY = getTerrainHeight(WATCHTOWER_POS.x, WATCHTOWER_POS.z);
+  wtGroup.position.set(WATCHTOWER_POS.x, wtY, WATCHTOWER_POS.z);
+  const wtBase = new THREE.Mesh(new THREE.BoxGeometry(7.2, 19, 7.2), stoneMat);
+  wtBase.position.y = 9.5; wtBase.castShadow = true; wtBase.receiveShadow = true;
+  const wtTop = new THREE.Mesh(new THREE.BoxGeometry(8.8, 2.0, 8.8), ruinMat);
+  wtTop.position.y = 19.8;
+  const wtFire = createFireMesh(uTime, 1.3);
+  wtFire.position.y = 20.8;
+  wtGroup.add(wtBase, wtTop, wtFire);
+  colliders.push({ x: WATCHTOWER_POS.x, z: WATCHTOWER_POS.z, r: 5.0 });
+  scene.add(wtGroup);
+
+  // --- 11. DRIFTWOOD PIER & TWO SAILBOATS ---
   const pier = new THREE.Group();
-  pier.position.set(42, 0.95, 164);
+  pier.position.set(42, 0.95, 206);
   for (let i = 0; i < 16; i++) {
     const plank = new THREE.Mesh(new THREE.BoxGeometry(4.6, 0.25, 1.25), woodMat);
     plank.position.set(0, 0, i * 1.45);
@@ -728,13 +813,20 @@ export function populateWorld(scene) {
   scene.add(pier);
 
   const boat = new THREE.Group();
-  const hull = new THREE.Mesh(new THREE.BoxGeometry(2.2, 0.65, 4.6), woodMat);
+  const hull = new THREE.Mesh(new THREE.BoxGeometry(2.6, 0.8, 6.2), woodMat);
   hull.castShadow = true;
-  const seat = new THREE.Mesh(new THREE.BoxGeometry(1.9, 0.12, 0.55), woodMat);
-  seat.position.y = 0.26;
-  boat.add(hull, seat);
-  boat.position.set(49, 0.25, 182);
+  const mast = new THREE.Mesh(new THREE.CylinderGeometry(0.1, 0.14, 7.8, 8), woodMat);
+  mast.position.set(0, 4.1, 0.2);
+  const sail = new THREE.Mesh(new THREE.PlaneGeometry(3.6, 5.4), sailClothMat);
+  sail.position.set(0, 4.8, -0.4); sail.rotation.y = 0.25;
+  boat.add(hull, mast, sail);
+  boat.position.set(52, 0.25, 224);
   scene.add(boat);
+
+  const boat2 = boat.clone();
+  boat2.position.set(178, 0.25, 198);
+  boat2.rotation.y = 0.8;
+  scene.add(boat2);
 
   // --- 12. WILDLIFE: SOARING SEAGULLS + ATMOSPHERE PARTICLES ---
   const birds = [];
@@ -811,8 +903,8 @@ export function populateWorld(scene) {
 
   LANDMARKS.forEach((lm, idx) => {
     const g = new THREE.Group();
-    const rx = lm.x + (idx === 9 ? -10 : 0);
-    const rz = lm.z + (idx === 9 ? 10 : 0);
+    const rx = lm.x + (idx === LANDMARKS.length - 1 ? -12 : 0);
+    const rz = lm.z + (idx === LANDMARKS.length - 1 ? 12 : 0);
     const ry = Math.max(1.8, getTerrainHeight(rx, rz)) + 2.3;
     g.position.set(rx, ry, rz);
 
@@ -846,10 +938,12 @@ export function populateWorld(scene) {
       uWind.value = isRaining ? 2.1 : 1.0;
 
       beamPivot.rotation.y += dt * 0.55;
+      sailPivot.rotation.z -= dt * 0.42;
       const isNight = lightPresetName === "night";
       const isGolden = lightPresetName === "golden";
       beamMat.opacity = isNight ? 0.36 : isGolden ? 0.22 : 0.12;
       lanternMat.emissiveIntensity = isNight ? 3.5 : isGolden ? 2.2 : 1.1;
+      winGlowMat.emissiveIntensity = isNight ? 2.8 : isGolden ? 1.8 : 0.4;
       ffMat.opacity = isNight ? 0.92 : isGolden ? 0.45 : 0.0;
       moteMat.opacity = isRaining ? 0 : isNight ? 0.12 : 0.46;
       templeGlowRingMat.opacity = templeIgnited ? (0.45 + 0.22 * Math.sin(time * 3.5)) : 0.12;
@@ -902,6 +996,8 @@ export function populateWorld(scene) {
       boat.position.y = 0.25 + Math.sin(time * 1.8) * 0.16;
       boat.rotation.z = Math.sin(time * 1.4) * 0.045;
       boat.rotation.x = Math.cos(time * 1.1) * 0.032;
+      boat2.position.y = 0.25 + Math.cos(time * 1.6) * 0.16;
+      boat2.rotation.z = Math.cos(time * 1.3) * 0.045;
 
       for (const b of birds) {
         const d = b.userData;

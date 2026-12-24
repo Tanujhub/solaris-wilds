@@ -1,0 +1,10 @@
+{
+  "name": "Solaris Wilds",
+  "short_name": "Solaris Wilds",
+  "start_url": "./",
+  "display": "fullscreen",
+  "orientation": "landscape",
+  "background_color": "#08131d",
+  "theme_color": "#08131d",
+  "description": "Realistic 1km open-world 3D couple adventure game."
+}

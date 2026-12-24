@@ -923,6 +923,86 @@ html, body {
   to { opacity: 1; transform: translate(-50%, 0); }
 }
 
+/* Portrait Rotate Prompt */
+#rotate-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 90;
+  display: grid;
+  place-items: center;
+  background: rgba(5, 13, 21, 0.92);
+  backdrop-filter: blur(10px);
+  padding: 20px;
+}
+
+.rotate-card {
+  max-width: 360px;
+  width: 100%;
+  text-align: center;
+  background: var(--glass);
+  border: 1px solid var(--glass-border);
+  border-radius: 22px;
+  padding: 26px 22px;
+}
+
+.rotate-phone-icon {
+  font-size: 46px;
+  margin-bottom: 10px;
+  animation: tiltPhone 2.2s ease-in-out infinite;
+}
+
+@keyframes tiltPhone {
+  0%, 100% { transform: rotate(0deg); }
+  50% { transform: rotate(-90deg); }
+}
+
+.rotate-card h2 { font-size: 20px; margin-bottom: 8px; }
+.rotate-card p { font-size: 13px; color: var(--muted); line-height: 1.5; margin-bottom: 18px; }
+.rotate-actions { display: flex; flex-direction: column; gap: 8px; }
+
+/* Compact Horizontal Layout for Landscape Phones (PUBG-style ergonomics!) */
+@media (orientation: landscape) and (max-height: 540px) {
+  .title-card {
+    padding: 14px 20px;
+    max-width: 720px;
+    max-height: 94vh;
+    overflow-y: auto;
+  }
+  .title-card h1 { font-size: 26px; margin-bottom: 4px; }
+  .title-card .badge { margin-bottom: 6px; font-size: 9px; padding: 3px 9px; }
+  .subtitle { font-size: 11px; margin-bottom: 10px; line-height: 1.4; }
+  .couple-setup { padding: 8px 10px; margin-bottom: 8px; }
+  .controls-grid { display: none; }
+  .primary-btn { padding: 10px 22px; font-size: 12px; }
+
+  .hud-top-left { top: 8px; left: 10px; gap: 6px; }
+  .hud-top-right { top: 8px; right: 10px; gap: 5px; }
+  .stat-pill { padding: 4px 10px; font-size: 11px; }
+  .light-btn, .icon-btn { padding: 4px 8px; font-size: 10px; }
+  #quest-bar { top: 40px; padding: 4px 11px; font-size: 10px; }
+
+  #minimap { width: 88px; height: 88px; }
+  .hud-bottom-left { bottom: 10px; left: 148px; }
+  .coords { display: none; }
+
+  #joystick-zone { bottom: 14px; left: 18px; width: 112px; height: 112px; }
+  #joystick-knob { width: 46px; height: 46px; }
+
+  #touch-actions {
+    bottom: 14px;
+    right: 16px;
+    flex-direction: row;
+    align-items: flex-end;
+    gap: 9px;
+  }
+  .touch-btn { width: 58px; height: 58px; font-size: 11px; }
+  .touch-btn.jump { width: 66px; height: 66px; }
+  .touch-btn.mini, .touch-btn.heart-btn { width: 46px; height: 46px; font-size: 10px; }
+
+  #bars-wrap { bottom: 12px; width: 180px; }
+  .chat-drawer { bottom: 62px; }
+}
+
 /* Mobile Touch Controls */
 #touch-controls {
   display: none;

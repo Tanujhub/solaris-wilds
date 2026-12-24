@@ -2,7 +2,11 @@
 <html lang="en">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="theme-color" content="#08131d" />
+  <link rel="manifest" href="manifest.json" />
   <title>Solaris Wilds — Open-World 3D Adventure</title>
   <link rel="stylesheet" href="style.css" />
   <script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js"></script>
@@ -40,15 +44,28 @@
     </div>
   </div>
 
+  <!-- Portrait Phone Rotate Prompt (dismissible) -->
+  <div id="rotate-overlay" class="hidden">
+    <div class="rotate-card">
+      <div class="rotate-phone-icon">📱↻</div>
+      <h2>Rotate for Best Experience</h2>
+      <p>Turn your phone sideways into <strong>Landscape mode</strong> for comfortable PUBG-style controls and a wider 3D view.</p>
+      <div class="rotate-actions">
+        <button id="lock-landscape-btn" class="primary-btn">⛶ Fullscreen Landscape</button>
+        <button id="dismiss-rotate-btn" class="secondary-btn">Play Portrait Anyway</button>
+      </div>
+    </div>
+  </div>
+
   <!-- Title Overlay -->
   <div id="title-overlay" class="hidden">
     <div class="title-card">
       <div class="badge">REALISTIC OPEN-WORLD 3D</div>
       <h1>SOLARIS WILDS</h1>
       <p class="subtitle">
-        Explore a vast <strong>1km × 1km</strong> 3-island archipelago with lush meadows, waterfall valley,
-        fractal forests, and dynamic weather. Complete all <strong>3 Quest Stages</strong> and gather
-        <strong>10 Solar Relics</strong> to re-ignite the Ancient Lighthouse.
+        Explore a massive <strong>1.6km × 1.6km</strong> 4-island archipelago with Harbor Village,
+        Windmill Hill, Watchtower Ridge, Waterfall Valley &amp; real rigged 3D characters.
+        Gather <strong>12 Solar Relics</strong> to re-ignite the Ancient Lighthouse.
       </p>
       <div class="couple-setup">
         <div class="gender-row">
@@ -100,7 +117,7 @@
     <div class="hud-top-left">
       <div class="stat-pill">
         <span class="relic-icon">◆</span>
-        <span id="relic-count">0</span> / <span id="relic-total">10</span>
+        <span id="relic-count">0</span> / <span id="relic-total">12</span>
         <span class="stat-label">RELICS</span>
       </div>
       <div class="stat-pill small">
@@ -132,6 +149,7 @@
       <button id="chat-toggle-btn" class="icon-btn" title="Couple Chat (Enter)">💬</button>
       <button id="tp-partner-btn" class="icon-btn" title="Teleport to Partner">→♥</button>
       <button id="photo-btn" class="icon-btn" title="Snap Couple Postcard (F)">📸</button>
+      <button id="fullscreen-btn" class="icon-btn" title="Fullscreen Landscape">⛶</button>
       <button id="audio-btn" class="icon-btn" title="Toggle Sound">🔊</button>
     </div>
 
@@ -160,7 +178,7 @@
         <div class="worldmap-header">
           <div>
             <span class="badge small">ARCHIPELAGO ATLAS</span>
-            <h3>Solaris Wilds — 1km × 1km</h3>
+            <h3>Solaris Wilds — 1.6km × 1.6km</h3>
           </div>
           <button id="close-map-btn" class="icon-btn">✕ Close</button>
         </div>

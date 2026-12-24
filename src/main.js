@@ -12,6 +12,7 @@ import {
   RIVER_PATH,
   TEMPLE_POS,
   getTerrainHeight,
+  getWalkHeight,
   getNearestLandmark,
 } from "./noise.js";
 import { createEnvironment, createTerrain, createWater, createRiver, createHeightDataTexture } from "./world.js";
@@ -20,6 +21,7 @@ import { createFootprintTexture, createSoftParticleTexture } from "./textures.js
 import { SoundEngine } from "./audio.js";
 import { MultiplayerManager } from "./multiplayer.js";
 import { createCharacterMesh, animateCharacterDetails } from "./character.js";
+import { preloadGLBCharacters, instantiateGLBCharacter } from "./glbCharacter.js";
 
 const canvas = document.getElementById("game-canvas");
 const loader = document.getElementById("loader");
@@ -91,6 +93,10 @@ const chatInput = document.getElementById("chat-input");
 const chatSendBtn = document.getElementById("chat-send-btn");
 const tpPartnerBtn = document.getElementById("tp-partner-btn");
 const photoBtn = document.getElementById("photo-btn");
+const fullscreenBtn = document.getElementById("fullscreen-btn");
+const rotateOverlay = document.getElementById("rotate-overlay");
+const lockLandscapeBtn = document.getElementById("lock-landscape-btn");
+const dismissRotateBtn = document.getElementById("dismiss-rotate-btn");
 const partnerBubble = document.getElementById("partner-bubble");
 
 const setProgress = (pct, msg) => {
@@ -108,7 +114,7 @@ renderer.toneMapping = THREE.ACESFilmicToneMapping;
 renderer.toneMappingExposure = 1.06;
 
 const scene = new THREE.Scene();
-const camera = new THREE.PerspectiveCamera(62, window.innerWidth / window.innerHeight, 0.2, 1150);
+const camera = new THREE.PerspectiveCamera(62, window.innerWidth / window.innerHeight, 0.2, 1650);
 const sound = new SoundEngine();
 
 setProgress(18, "Baking sky atmosphere & IBL reflections...");
@@ -191,12 +197,25 @@ let playerName = "Aarav";
 let partnerName = "Ananya";
 let player = createCharacterMesh("male", false);
 let partner = createCharacterMesh("female", true);
-const spawnX = 0, spawnZ = 132;
-player.position.set(spawnX, Math.max(WATER_LEVEL + 0.5, getTerrainHeight(spawnX, spawnZ)), spawnZ);
+const spawnX = 0, spawnZ = 164;
+player.position.set(spawnX, Math.max(WATER_LEVEL + 0.5, getWalkHeight(spawnX, spawnZ)), spawnZ);
 // Partner waits at the romantic Temple Arch!
 const partnerHomeX = TEMPLE_POS.x + 2, partnerHomeZ = TEMPLE_POS.z + 2;
-partner.position.set(partnerHomeX, Math.max(WATER_LEVEL + 0.5, getTerrainHeight(partnerHomeX, partnerHomeZ)) + 1.35, partnerHomeZ);
+partner.position.set(partnerHomeX, Math.max(WATER_LEVEL + 0.5, getWalkHeight(partnerHomeX, partnerHomeZ)), partnerHomeZ);
 scene.add(player, partner);
+
+let glbReady = false;
+function buildChar(gender, isPartner) {
+  if (glbReady) {
+    const glb = instantiateGLBCharacter(gender, isPartner);
+    if (glb) return glb;
+  }
+  return createCharacterMesh(gender, isPartner);
+}
+preloadGLBCharacters().then(() => {
+  glbReady = true;
+  rebuildCoupleCharacters();
+});
 
 // Romantic Rose Petal / Heart Beacon at Temple Arch + Burst Particles!
 const heartTex = (() => {
@@ -259,9 +278,9 @@ function rebuildCoupleCharacters() {
   const oldPartPos = partner.position.clone();
   scene.remove(player, partner);
 
-  const partnerGender = playerGender === "male" ? "female" : "male";
-  player = createCharacterMesh(playerGender, false);
-  partner = createCharacterMesh(partnerGender, true);
+  const partnerGender = remoteGenderSynced || (playerGender === "male" ? "female" : "male");
+  player = buildChar(playerGender, false);
+  partner = buildChar(partnerGender, true);
   player.position.copy(oldPPos);
   player.rotation.y = oldPRot;
   player.visible = !firstPerson;
@@ -560,14 +579,14 @@ const mp = new MultiplayerManager({
   onEvent(msg) {
     if (msg.type === "intro") {
       if (msg.name) partnerName = msg.name;
-      if (msg.gender && msg.gender !== remoteGenderSynced) {
-        remoteGenderSynced = msg.gender;
-        const oldPos = partner.position.clone();
-        scene.remove(partner);
-        partner = createCharacterMesh(msg.gender, true);
-        partner.position.copy(oldPos);
-        scene.add(partner);
-      }
+    if (msg.gender && msg.gender !== remoteGenderSynced) {
+      remoteGenderSynced = msg.gender;
+      const oldPos = partner.position.clone();
+      scene.remove(partner);
+      partner = buildChar(msg.gender, true);
+      partner.position.copy(oldPos);
+      scene.add(partner);
+    }
       showToast(`♥ ${partnerName} joined the island!`, 3.0);
     } else if (msg.type === "heart") {
       sound.playHeartChime();
@@ -639,10 +658,10 @@ function updateQuestUI() {
   waypointArrow.style.color = "#4fd1c5";
   if (collectedCount < 3) {
     questStageEl.textContent = `Stage 1 · Coastal Relics (${collectedCount}/3)`;
-  } else if (collectedCount < 6) {
-    questStageEl.textContent = `Stage 2 · Highland Relics (${collectedCount - 3}/3)`;
-  } else if (collectedCount < 10) {
-    questStageEl.textContent = `Stage 3 · Restore Lighthouse (${collectedCount - 6}/4)`;
+  } else if (collectedCount < 8) {
+    questStageEl.textContent = `Stage 2 · Highland Relics (${collectedCount - 3}/5)`;
+  } else if (collectedCount < worldProps.relics.length) {
+    questStageEl.textContent = `Stage 3 · Restore Lighthouse (${collectedCount - 8}/${worldProps.relics.length - 8})`;
   } else {
     questStageEl.textContent = `♥ Forever Together · Island Restored!`;
   }
@@ -783,6 +802,43 @@ const setGender = (g) => {
 genderMaleBtn.addEventListener("click", () => setGender("male"));
 genderFemaleBtn.addEventListener("click", () => setGender("female"));
 
+// --- Fullscreen & Landscape Orientation Lock ---
+let rotateDismissed = false;
+function isMobilePortrait() {
+  return window.innerHeight > window.innerWidth && (window.matchMedia("(pointer: coarse)").matches || window.innerWidth < 820);
+}
+function checkOrientationOverlay() {
+  const show = isMobilePortrait() && !rotateDismissed && !loader.classList.contains("active");
+  rotateOverlay.classList.toggle("hidden", !show);
+}
+async function enterFullscreenLandscape() {
+  const el = document.documentElement;
+  try {
+    if (!document.fullscreenElement && el.requestFullscreen) {
+      await el.requestFullscreen();
+    } else if (!document.webkitFullscreenElement && el.webkitRequestFullscreen) {
+      el.webkitRequestFullscreen();
+    }
+  } catch { /* ignore unsupported */ }
+  try {
+    if (screen.orientation && screen.orientation.lock) {
+      await screen.orientation.lock("landscape");
+    }
+  } catch { /* ignore unsupported (e.g. iOS Safari) */ }
+  setTimeout(checkOrientationOverlay, 250);
+}
+
+fullscreenBtn.addEventListener("click", enterFullscreenLandscape);
+lockLandscapeBtn.addEventListener("click", async () => {
+  await enterFullscreenLandscape();
+  rotateOverlay.classList.add("hidden");
+});
+dismissRotateBtn.addEventListener("click", () => {
+  rotateDismissed = true;
+  rotateOverlay.classList.add("hidden");
+});
+window.addEventListener("orientationchange", () => setTimeout(checkOrientationOverlay, 180));
+
 loveBtn.addEventListener("click", sendLoveEmote);
 tpPartnerBtn.addEventListener("click", teleportToPartner);
 photoBtn.addEventListener("click", snapCouplePostcard);
@@ -805,6 +861,10 @@ proposalHugBtn.addEventListener("click", acceptProposal);
 
 playBtn.addEventListener("click", () => {
   sound.init();
+  // Automatically request fullscreen + landscape on mobile phones!
+  if (window.matchMedia("(pointer: coarse)").matches || window.innerWidth < 900) {
+    enterFullscreenLandscape();
+  }
   const defPlayer = playerGender === "male" ? "Aarav" : "Ananya";
   const defPartner = playerGender === "male" ? "Ananya" : "Aarav";
   playerName = (playerNameInput.value || "").trim() || defPlayer;
@@ -912,12 +972,17 @@ window.addEventListener("resize", () => {
   camera.updateProjectionMatrix();
   renderer.setSize(window.innerWidth, window.innerHeight);
   if (composer) composer.setSize(window.innerWidth, window.innerHeight);
+  checkOrientationOverlay();
 });
 
 setProgress(100, "Ready!");
 setTimeout(() => {
   loader.style.opacity = "0";
-  setTimeout(() => { loader.classList.add("hidden"); titleOverlay.classList.remove("hidden"); }, 500);
+  setTimeout(() => {
+    loader.classList.add("hidden");
+    titleOverlay.classList.remove("hidden");
+    checkOrientationOverlay();
+  }, 500);
 }, 220);
 
 const sunScreenVec = new THREE.Vector3();
@@ -1080,9 +1145,9 @@ function animate() {
     player.rotation.y += diff * Math.min(1, dt * 11);
   }
 
-  // Expanded 1km × 1km island boundaries & solid landmark collisions
-  player.position.x = THREE.MathUtils.clamp(player.position.x, -430, 430);
-  player.position.z = THREE.MathUtils.clamp(player.position.z, -430, 430);
+  // Expanded 1.6km × 1.6km island boundaries & solid landmark collisions
+  player.position.x = THREE.MathUtils.clamp(player.position.x, -680, 680);
+  player.position.z = THREE.MathUtils.clamp(player.position.z, -680, 680);
   for (const col of worldProps.colliders) {
     const dx = player.position.x - col.x;
     const dz = player.position.z - col.z;
@@ -1094,8 +1159,8 @@ function animate() {
     }
   }
 
-  // Water, Swimming, Splash & Breath Oxygen Logic
-  const terrainY = getTerrainHeight(player.position.x, player.position.z);
+  // Water, Swimming, Splash & Breath Oxygen Logic (uses getWalkHeight for raised platforms!)
+  const terrainY = getWalkHeight(player.position.x, player.position.z);
   const waterDepth = WATER_LEVEL - terrainY;
   const inDeepWater = waterDepth > 1.05;
   const floorY = inDeepWater ? WATER_LEVEL - 1.15 : terrainY;
@@ -1137,42 +1202,51 @@ function animate() {
   }
   camShake = Math.max(0, camShake - dt * 1.8);
 
-  // Articulated Walk / Swim / Scarf / Night Lantern Light
-  const { bodyPivot, legL, legR, armL, armR, scarfTail, playerLight, scarfBasePos } = player.userData;
-  playerLight.intensity = currentLight === "night" ? 3.8 : currentLight === "golden" ? 1.2 : 0.0;
+  // Articulated Walk / Swim / Scarf / GLB Skeletal Mixer / Night Lantern Light
+  const ud = player.userData;
+  if (ud.playerLight) ud.playerLight.intensity = currentLight === "night" ? 3.8 : currentLight === "golden" ? 1.2 : 0.0;
 
-  if (inDeepWater) {
-    const stroke = Math.sin(elapsed * 5.2);
-    armL.rotation.x = -1.2 + stroke * 0.7; armR.rotation.x = -1.2 - stroke * 0.7;
-    legL.rotation.x = stroke * 0.45; legR.rotation.x = -stroke * 0.45;
-    bodyPivot.rotation.x = 0.28;
-  } else if (moving && grounded) {
-    const swing = Math.sin(elapsed * (sprinting ? 14.5 : 9.5)) * 0.65;
-    legL.rotation.x = swing; legR.rotation.x = -swing;
-    armL.rotation.x = -swing * 0.85; armR.rotation.x = swing * 0.85;
-    bodyPivot.rotation.x = THREE.MathUtils.lerp(bodyPivot.rotation.x, sprinting ? 0.16 : 0.05, dt * 8);
-    footTimer -= dt;
-    if (footTimer <= 0) {
-      footTimer = sprinting ? 0.23 : 0.38;
-      stampFootprint(player.position.x, player.position.z, player.rotation.y);
+  if (ud.isGLB) {
+    ud.updateAnim(dt, moving, sprinting, false);
+    if (moving && grounded && !inWaterNow) {
+      footTimer -= dt;
+      if (footTimer <= 0) {
+        footTimer = sprinting ? 0.25 : 0.4;
+        stampFootprint(player.position.x, player.position.z, player.rotation.y);
+      }
     }
   } else {
-    legL.rotation.x *= 0.85; legR.rotation.x *= 0.85;
-    armL.rotation.x *= 0.85; armR.rotation.x *= 0.85;
-    bodyPivot.rotation.x = THREE.MathUtils.lerp(bodyPivot.rotation.x, 0, dt * 8);
-    bodyPivot.position.y = Math.sin(elapsed * 2.2) * 0.025; // subtle breathing idle
+    const { bodyPivot, legL, legR, armL, armR, scarfTail, scarfBasePos } = ud;
+    if (inDeepWater) {
+      const stroke = Math.sin(elapsed * 5.2);
+      armL.rotation.x = -1.2 + stroke * 0.7; armR.rotation.x = -1.2 - stroke * 0.7;
+      legL.rotation.x = stroke * 0.45; legR.rotation.x = -stroke * 0.45;
+      bodyPivot.rotation.x = 0.28;
+    } else if (moving && grounded) {
+      const swing = Math.sin(elapsed * (sprinting ? 14.5 : 9.5)) * 0.65;
+      legL.rotation.x = swing; legR.rotation.x = -swing;
+      armL.rotation.x = -swing * 0.85; armR.rotation.x = swing * 0.85;
+      bodyPivot.rotation.x = THREE.MathUtils.lerp(bodyPivot.rotation.x, sprinting ? 0.16 : 0.05, dt * 8);
+      footTimer -= dt;
+      if (footTimer <= 0) {
+        footTimer = sprinting ? 0.23 : 0.38;
+        stampFootprint(player.position.x, player.position.z, player.rotation.y);
+      }
+    } else {
+      legL.rotation.x *= 0.85; legR.rotation.x *= 0.85;
+      armL.rotation.x *= 0.85; armR.rotation.x *= 0.85;
+      bodyPivot.rotation.x = THREE.MathUtils.lerp(bodyPivot.rotation.x, 0, dt * 8);
+      bodyPivot.position.y = Math.sin(elapsed * 2.2) * 0.025;
+    }
+    const stArr = scarfTail.geometry.attributes.position.array;
+    const flutterAmp = (moving ? (sprinting ? 0.24 : 0.15) : 0.07) * (isRaining ? 1.5 : 1.0);
+    for (let i = 0; i < stArr.length; i += 3) {
+      const pin = Math.min(1, Math.abs(scarfBasePos[i + 1]) / 1.0);
+      stArr[i + 2] = scarfBasePos[i + 2] - pin * (moving ? 0.38 : 0.08) + Math.sin(elapsed * (moving ? 11 : 4.5) - pin * 4.5) * flutterAmp * pin;
+    }
+    scarfTail.geometry.attributes.position.needsUpdate = true;
+    animateCharacterDetails(player, elapsed, moving, sprinting);
   }
-
-  // Flowing cloth scarf simulation
-  const stArr = scarfTail.geometry.attributes.position.array;
-  const flutterAmp = (moving ? (sprinting ? 0.24 : 0.15) : 0.07) * (isRaining ? 1.5 : 1.0);
-  for (let i = 0; i < stArr.length; i += 3) {
-    const pin = Math.min(1, Math.abs(scarfBasePos[i + 1]) / 1.0);
-    stArr[i + 2] = scarfBasePos[i + 2] - pin * (moving ? 0.38 : 0.08) + Math.sin(elapsed * (moving ? 11 : 4.5) - pin * 4.5) * flutterAmp * pin;
-  }
-  scarfTail.geometry.attributes.position.needsUpdate = true;
-  animateCharacterDetails(player, elapsed, moving, sprinting);
-  animateCharacterDetails(partner, elapsed, mp.connected ? Boolean(mp.remoteState && mp.remoteState.mv) : partnerFollowing && moving, sprinting);
 
   sound.playFootstep(dt, moving && !inWaterNow, sprinting, grounded, terrainY < 2.2);
   sound.updateSpatial(dt, player.position, isRaining);
@@ -1263,7 +1337,7 @@ function animate() {
       remoteGenderSynced = rs.gender;
       const oldPos = partner.position.clone();
       scene.remove(partner);
-      partner = createCharacterMesh(rs.gender, true);
+      partner = buildChar(rs.gender, true);
       partner.position.copy(oldPos);
       scene.add(partner);
     }
@@ -1272,8 +1346,10 @@ function animate() {
     while (dRot > Math.PI) dRot -= Math.PI * 2;
     while (dRot < -Math.PI) dRot += Math.PI * 2;
     partner.rotation.y += dRot * Math.min(1, dt * 12);
-    partner.userData.playerLight.intensity = currentLight === "night" ? 2.6 : 0.0;
-    if (rs.sw) {
+    if (partner.userData.playerLight) partner.userData.playerLight.intensity = currentLight === "night" ? 2.6 : 0.0;
+    if (partner.userData.isGLB) {
+      partner.userData.updateAnim(dt, Boolean(rs.mv), Boolean(rs.sp), false);
+    } else if (rs.sw) {
       const stroke = Math.sin(elapsed * 5.2);
       partner.userData.armL.rotation.x = -1.2 + stroke * 0.7;
       partner.userData.armR.rotation.x = -1.2 - stroke * 0.7;
@@ -1316,23 +1392,31 @@ function animate() {
       } else {
         partner.lookAt(player.position.x, partner.position.y, player.position.z);
       }
-      const pTerY = getTerrainHeight(partner.position.x, partner.position.z);
+      const pTerY = getWalkHeight(partner.position.x, partner.position.z);
       const pInWater = (WATER_LEVEL - pTerY) > 1.05;
       const pTargetY = pInWater ? WATER_LEVEL - 1.15 : pTerY;
       partner.position.y = THREE.MathUtils.lerp(partner.position.y, pTargetY, Math.min(1, dt * 10));
-      pd.playerLight.intensity = currentLight === "night" ? 2.6 : 0.0;
-      pd.bodyPivot.position.y = Math.sin(elapsed * 2.2) * 0.025;
-      if (pMoving) {
-        const sw = Math.sin(elapsed * (pDist > 4 ? 13 : 9)) * 0.58;
-        pd.legL.rotation.x = sw; pd.legR.rotation.x = -sw;
-        pd.armL.rotation.x = -sw * 0.8; pd.armR.rotation.x = sw * 0.8;
+      if (pd.playerLight) pd.playerLight.intensity = currentLight === "night" ? 2.6 : 0.0;
+      if (pd.isGLB) {
+        pd.updateAnim(dt, pMoving, pDist > 4.5, false);
       } else {
-        pd.legL.rotation.x *= 0.85; pd.legR.rotation.x *= 0.85;
-        pd.armL.rotation.x *= 0.85; pd.armR.rotation.x *= 0.85;
+        pd.bodyPivot.position.y = Math.sin(elapsed * 2.2) * 0.025;
+        if (pMoving) {
+          const sw = Math.sin(elapsed * (pDist > 4 ? 13 : 9)) * 0.58;
+          pd.legL.rotation.x = sw; pd.legR.rotation.x = -sw;
+          pd.armL.rotation.x = -sw * 0.8; pd.armR.rotation.x = sw * 0.8;
+        } else {
+          pd.legL.rotation.x *= 0.85; pd.legR.rotation.x *= 0.85;
+          pd.armL.rotation.x *= 0.85; pd.armR.rotation.x *= 0.85;
+        }
+        animateCharacterDetails(partner, elapsed, pMoving, pDist > 4.5);
       }
     } else {
       partner.lookAt(player.position.x, partner.position.y, player.position.z);
-      if (proposalOpen) {
+      if (pd.isGLB) {
+        pd.updateAnim(dt, false, false, false);
+        if (pd.proposalRing) pd.proposalRing.visible = proposalOpen;
+      } else if (proposalOpen) {
         pd.bodyPivot.position.y = -0.45;
         pd.armR.rotation.x = -1.25;
       } else {
