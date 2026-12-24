@@ -1,22 +1,8 @@
-// Seeded RNG, hydraulic-erosion-inspired fBm terrain, carved river channel,
-// waterfall basin, and Poisson disk placement shared across the entire game.
+// Seeded RNG, 1km x 1km eroded archipelago terrain, carved river channel,
+// waterfall basin, multiple islands, sandbars, and Poisson disk scatter placement.
 
-export const WORLD_SIZE = 600;
+export const WORLD_SIZE = 1000;
 export const WATER_LEVEL = 0.0;
-
-export const RIVER_PATH = [
-  { x: -34, z: -98 },  // Waterfall lip below Summit Peak
-  { x: -32, z: -80 },  // Waterfall basin pool
-  { x: -24, z: -56 },
-  { x: -10, z: -34 },
-  { x: -2, z: -6 },
-  { x: 4, z: 24 },
-  { x: 10, z: 54 },
-  { x: 8, z: 80 },     // Lagoon outflow
-];
-
-export const WATERFALL_POS = { x: -33, z: -84 };
-export const CAMPFIRE_POS = { x: 16, z: 68 };
 
 export function mulberry32(seed) {
   let a = seed >>> 0;
@@ -66,7 +52,6 @@ export function fbm(x, z, octaves = 5) {
   return value / norm;
 }
 
-// Ridged multifractal for sharper eroded mountain crests and gullies
 export function ridgedFbm(x, z, octaves = 4) {
   let sum = 0;
   let amp = 0.5;
@@ -82,7 +67,23 @@ export function ridgedFbm(x, z, octaves = 4) {
   return sum / norm;
 }
 
-// Distance from point (x,z) to the carved river polyline + progress t in [0..1]
+// Carved river polyline descending from northern mountain waterfall to southern lagoon
+export const RIVER_PATH = [
+  { x: -46, z: -158 }, // Waterfall lip below Summit Peak
+  { x: -42, z: -124 }, // Waterfall plunge basin
+  { x: -28, z: -84 },
+  { x: -12, z: -42 },
+  { x: -2, z: -4 },
+  { x: 6, z: 38 },
+  { x: 14, z: 86 },
+  { x: 10, z: 132 },   // Outflow into Sunlit Cove lagoon
+];
+
+export const WATERFALL_POS = { x: -44, z: -136 };
+export const CAMPFIRE_POS = { x: 22, z: 106 };
+export const LIGHTHOUSE_POS = { x: 262, z: -96 };
+export const TEMPLE_POS = { x: -26, z: -26 };
+
 export function distToRiver(x, z) {
   let bestD = Infinity;
   let bestT = 0;
@@ -105,16 +106,18 @@ export function distToRiver(x, z) {
   return { d: bestD, t: bestT };
 }
 
-// Named landmarks used for HUD detection, minimap, world atlas, and relic placement.
+// 10 Named Landmarks across the expanded 1km x 1km archipelago (with stage tags for quest logic!)
 export const LANDMARKS = [
-  { name: "Sunlit Cove", x: 0, z: 92, r: 42 },
-  { name: "Ancient Lighthouse Ridge", x: 118, z: -72, r: 38 },
-  { name: "Whispering Pine Plateau", x: -102, z: -48, r: 46 },
-  { name: "Temple Arch", x: -18, z: -20, r: 34 },
-  { name: "Summit Peak", x: -42, z: -125, r: 42 },
-  { name: "Twin Oaks Meadow", x: 86, z: 46, r: 38 },
-  { name: "Lagoon Overlook", x: -96, z: 74, r: 36 },
-  { name: "Waterfall Basin", x: -32, z: -76, r: 32 },
+  { name: "Sunlit Cove", x: 0, z: 142, r: 48, stage: 1 },
+  { name: "Driftwood Camp", x: 34, z: 112, r: 36, stage: 1 },
+  { name: "Coral Atoll", x: -236, z: 184, r: 46, stage: 1 },
+  { name: "Twin Oaks Meadow", x: 118, z: 62, r: 44, stage: 2 },
+  { name: "Lagoon Overlook", x: -138, z: 92, r: 42, stage: 2 },
+  { name: "Temple Arch", x: -26, z: -26, r: 38, stage: 2 },
+  { name: "Whispering Pine Plateau", x: -158, z: -64, r: 52, stage: 3 },
+  { name: "Waterfall Basin", x: -42, z: -120, r: 38, stage: 3 },
+  { name: "Summit Peak", x: -58, z: -196, r: 48, stage: 3 },
+  { name: "Ancient Lighthouse Isle", x: 262, z: -96, r: 44, stage: 3 },
 ];
 
 export function getNearestLandmark(x, z) {
@@ -130,114 +133,118 @@ export function getNearestLandmark(x, z) {
   return best.name;
 }
 
+function getSegmentDist(x, z, ax, az, bx, bz) {
+  const abx = bx - ax, abz = bz - az;
+  const u = Math.max(0, Math.min(1, ((x - ax) * abx + (z - az) * abz) / (abx * abx + abz * abz)));
+  return Math.hypot(x - (ax + abx * u), z - (az + abz * u));
+}
+
 export function getTerrainHeight(x, z) {
-  const dx = x / 222;
-  const dz = z / 222;
+  // 1. Main central Solaris Island (bigger radius ~310m)
+  const dx = x / 295;
+  const dz = z / 285;
   const dist = Math.hypot(dx, dz);
+  const warp = (fbm(x * 0.0055 + 12.3, z * 0.0055 - 7.1, 3) - 0.5) * 0.42;
+  const mainMask = Math.max(0, 1 - Math.pow(dist + warp, 2.1));
 
-  // Domain-warped organic coastline
-  const warp = (fbm(x * 0.008 + 12.3, z * 0.008 - 7.1, 3) - 0.5) * 0.42;
-  const mask = Math.max(0, 1 - Math.pow(dist + warp, 2.05));
+  const n1 = fbm(x * 0.0055 + 4.1, z * 0.0055 + 2.7, 5);
+  const n2 = fbm(x * 0.017 - 9.4, z * 0.017 + 5.3, 3);
+  const ridge = ridgedFbm(x * 0.0085 - 2.1, z * 0.0085 + 6.4, 4);
+  let h = (n1 * 25 + ridge * 8.2 + (n2 - 0.5) * 6.0) * mainMask - (1 - mainMask) * 11.5;
 
-  // Base rolling hills + hydraulic-erosion-inspired ridged relief
-  const n1 = fbm(x * 0.0075 + 4.1, z * 0.0075 + 2.7, 5);
-  const n2 = fbm(x * 0.022 - 9.4, z * 0.022 + 5.3, 3);
-  const ridge = ridgedFbm(x * 0.011 - 2.1, z * 0.011 + 6.4, 4);
-  let h = (n1 * 24 + ridge * 7.5 + (n2 - 0.5) * 5.8) * mask - (1 - mask) * 10.5;
-
-  // Northern summit mountain peak with sculpted gullies
-  const peakD = Math.hypot(x + 42, z + 125);
-  if (peakD < 98) {
-    const p = 1 - peakD / 98;
-    const peakRidge = 0.72 + 0.28 * ridgedFbm(x * 0.032, z * 0.032, 3);
-    h += Math.pow(p, 1.72) * 36 * peakRidge;
+  // 2. Northern Summit Peak (dramatic sculpted mountain!)
+  const peakD = Math.hypot(x + 58, z + 196);
+  if (peakD < 130) {
+    const p = 1 - peakD / 130;
+    const peakRidge = 0.72 + 0.28 * ridgedFbm(x * 0.024, z * 0.024, 3);
+    h += Math.pow(p, 1.72) * 44 * peakRidge;
   }
 
-  // Eastern lighthouse ridge (flat plateau for lighthouse masonry foundation)
-  const lhD = Math.hypot(x - 118, z + 72);
-  if (lhD < 58) {
-    const p = 1 - lhD / 58;
-    const ridgeH = Math.pow(p, 1.45) * 24;
-    h = Math.max(h, ridgeH + 6);
-    if (lhD < 14) {
-      h = 26.5;
-    }
+  // 3. Western Whispering Pine Plateau
+  const pineD = Math.hypot(x + 158, z + 64);
+  if (pineD < 92) {
+    const p = 1 - pineD / 92;
+    h += Math.pow(p, 1.55) * 14;
   }
 
-  // Western pine plateau
-  const pineD = Math.hypot(x + 102, z + 48);
-  if (pineD < 64) {
-    const p = 1 - pineD / 64;
-    h += Math.pow(p, 1.6) * 11;
+  // 4. Central Temple flat clearing
+  const tmpD = Math.hypot(x - TEMPLE_POS.x, z - TEMPLE_POS.z);
+  if (tmpD < 32) {
+    const t = Math.min(1, Math.max(0, (32 - tmpD) / 16));
+    h = h * (1 - t) + 15.0 * t;
   }
 
-  // Central temple flat clearing
-  const tmpD = Math.hypot(x + 18, z + 20);
-  if (tmpD < 26) {
-    const t = Math.min(1, Math.max(0, (26 - tmpD) / 14));
-    h = h * (1 - t) + 14.5 * t;
+  // 5. East Lighthouse Isle (separate rocky headland connected by a sunlit sandbar!)
+  const lhD = Math.hypot(x - LIGHTHOUSE_POS.x, z - LIGHTHOUSE_POS.z);
+  if (lhD < 105) {
+    const p = 1 - lhD / 105;
+    let isleH = Math.pow(p, 1.45) * 32 - 3;
+    if (lhD < 18) isleH = 26.5;
+    h = Math.max(h, isleH);
+  }
+  // Golden sandbar causeway linking Main Island -> Lighthouse Isle
+  const barEast = getSegmentDist(x, z, 155, -24, LIGHTHOUSE_POS.x - 24, LIGHTHOUSE_POS.z + 20);
+  if (barEast < 24) {
+    const t = Math.pow(1 - barEast / 24, 1.4);
+    h = Math.max(h, -1.8 + t * 4.4);
   }
 
-  // Carve hydraulic river gully along RIVER_PATH (starts below the waterfall lip)
+  // 6. Southwest Coral Atoll Island + shallow turquoise sandbar
+  const atollD = Math.hypot(x + 236, z - 184);
+  if (atollD < 92) {
+    const p = 1 - atollD / 92;
+    const atollH = Math.pow(p, 1.45) * 16 - 2.5;
+    h = Math.max(h, atollH);
+  }
+  const barWest = getSegmentDist(x, z, -142, 118, -206, 162);
+  if (barWest < 24) {
+    const t = Math.pow(1 - barWest / 24, 1.4);
+    h = Math.max(h, -1.8 + t * 3.8);
+  }
+
+  // 7. North-East Rocky Sea Stack Isle
+  const neD = Math.hypot(x - 196, z + 242);
+  if (neD < 68) {
+    const p = 1 - neD / 68;
+    h = Math.max(h, Math.pow(p, 1.5) * 22 - 3);
+  }
+
+  // 8. Carve hydraulic river gully along RIVER_PATH
   const rv = distToRiver(x, z);
-  if (rv.t > 0.08 && rv.d < 16) {
-    const carve = Math.pow(1 - rv.d / 16, 1.65);
-    // Smoothly descend from basin elevation ~12.5 down to ocean ~ -1.8
-    const targetBed = (1 - rv.t) * 12.2 - 1.8;
+  if (rv.t > 0.08 && rv.d < 19) {
+    const carve = Math.pow(1 - rv.d / 19, 1.65);
+    const targetBed = (1 - rv.t) * 13.5 - 2.0;
     if (h > targetBed) {
       h = h * (1 - carve * 0.85) + targetBed * (carve * 0.85);
     }
   }
 
   // Waterfall plunge pool depression
-  const poolD = Math.hypot(x + 32, z + 78);
-  if (poolD < 18) {
-    const t = Math.pow(1 - poolD / 18, 1.6);
-    h = h * (1 - t * 0.78) + 6.5 * (t * 0.78);
+  const poolD = Math.hypot(x + 42, z + 122);
+  if (poolD < 22) {
+    const t = Math.pow(1 - poolD / 22, 1.55);
+    h = h * (1 - t * 0.78) + 7.2 * (t * 0.78);
   }
 
   // Southern sandy lagoon cove carving
-  const coveD = Math.hypot(x - 0, z - 102);
-  if (coveD < 46) {
-    const t = 1 - coveD / 46;
-    h -= Math.pow(t, 1.5) * 4.4;
+  const coveD = Math.hypot(x - 0, z - 162);
+  if (coveD < 56) {
+    const t = 1 - coveD / 56;
+    h -= Math.pow(t, 1.5) * 4.5;
   }
 
-  // Cozy Campfire clearing on the meadow terrace
+  // Campfire terrace
   const campD = Math.hypot(x - CAMPFIRE_POS.x, z - CAMPFIRE_POS.z);
-  if (campD < 12) {
-    const t = Math.min(1, Math.max(0, (12 - campD) / 6));
-    const campH = 4.2;
-    h = h * (1 - t * 0.7) + campH * (t * 0.7);
-  }
-
-  // Secondary small rocky islet to the SW
-  const isleD = Math.hypot(x + 150, z - 118);
-  if (isleD < 46) {
-    const p = 1 - isleD / 46;
-    const isleH = Math.pow(p, 1.5) * 13.5 - 2;
-    h = Math.max(h, isleH);
+  if (campD < 15) {
+    const t = Math.min(1, Math.max(0, (15 - campD) / 8));
+    h = h * (1 - t * 0.72) + 4.4 * (t * 0.72);
   }
 
   return h;
 }
 
-// Compute terrain normal via central finite differences (for slope-aware footing, placement & rock shading)
-export function getTerrainNormal(x, z, eps = 0.6) {
-  const hL = getTerrainHeight(x - eps, z);
-  const hR = getTerrainHeight(x + eps, z);
-  const hD = getTerrainHeight(x, z - eps);
-  const hU = getTerrainHeight(x, z + eps);
-  const nx = hL - hR;
-  const ny = 2 * eps;
-  const nz = hD - hU;
-  const len = Math.hypot(nx, ny, nz) || 1;
-  return { x: nx / len, y: ny / len, z: nz / len };
-}
-
-// River surface elevation helper
 export function getRiverSurfaceHeight(t) {
-  return (1 - t) * 12.2 - 0.1;
+  return (1 - t) * 13.5 - 0.1;
 }
 
 // Fast Poisson-like natural scatter placement (no overlapping/grid clumps)

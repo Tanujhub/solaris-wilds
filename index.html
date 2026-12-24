@@ -45,19 +45,19 @@
       <div class="badge">REALISTIC OPEN-WORLD 3D</div>
       <h1>SOLARIS WILDS</h1>
       <p class="subtitle">
-        Explore a 600m sculpted archipelago with Gerstner waves, waterfall valley,
-        fractal forests, and dynamic weather. Recover all <strong>8 Solar Relics</strong>
-        to re-ignite the Ancient Lighthouse.
+        Explore a vast <strong>1km × 1km</strong> 3-island archipelago with lush meadows, waterfall valley,
+        fractal forests, and dynamic weather. Complete all <strong>3 Quest Stages</strong> and gather
+        <strong>10 Solar Relics</strong> to re-ignite the Ancient Lighthouse.
       </p>
       <div class="controls-grid">
         <div><span>WASD / Arrows</span> Move</div>
         <div><span>Mouse / Drag</span> Look</div>
-        <div><span>Shift</span> Sprint</div>
+        <div><span>Shift / RUN</span> Toggle Sprint</div>
         <div><span>Space</span> Jump / Swim</div>
-        <div><span>T</span> Time of Day</div>
+        <div><span>P / Pulse</span> Relic Radar</div>
         <div><span>R</span> Rain / Clear</div>
         <div><span>V</span> Camera View</div>
-        <div><span>M</span> World Map</div>
+        <div><span>M</span> World Atlas</div>
       </div>
       <button id="play-btn" class="primary-btn">ENTER THE ISLAND</button>
     </div>
@@ -68,13 +68,22 @@
     <div class="hud-top-left">
       <div class="stat-pill">
         <span class="relic-icon">◆</span>
-        <span id="relic-count">0</span> / <span id="relic-total">8</span>
+        <span id="relic-count">0</span> / <span id="relic-total">10</span>
         <span class="stat-label">RELICS</span>
       </div>
       <div class="stat-pill small">
         <span id="landmark-name">Sunlit Cove</span>
       </div>
       <div class="stat-pill tiny" id="fps-pill" title="Frame Rate">-- FPS</div>
+    </div>
+
+    <!-- Live Quest & Compass Waypoint Tracker -->
+    <div id="quest-bar">
+      <div id="quest-stage">Stage 1 · Gather Coastal Relics</div>
+      <div id="waypoint">
+        <span id="waypoint-arrow">▲</span>
+        <span id="waypoint-text">Finding relic...</span>
+      </div>
     </div>
 
     <div class="hud-top-right">
@@ -89,9 +98,15 @@
       <button id="audio-btn" class="icon-btn" title="Toggle Sound">🔊</button>
     </div>
 
-    <div id="oxygen-wrap" class="hidden">
-      <div class="oxygen-label">BREATH</div>
-      <div class="oxygen-track"><div id="oxygen-fill"></div></div>
+    <div id="bars-wrap">
+      <div id="stamina-wrap">
+        <div class="bar-label st">RUN</div>
+        <div class="bar-track"><div id="stamina-fill"></div></div>
+      </div>
+      <div id="oxygen-wrap" class="hidden">
+        <div class="bar-label ox">AIR</div>
+        <div class="bar-track"><div id="oxygen-fill"></div></div>
+      </div>
     </div>
 
     <div class="hud-bottom-left">
@@ -108,7 +123,7 @@
         <div class="worldmap-header">
           <div>
             <span class="badge small">ARCHIPELAGO ATLAS</span>
-            <h3>Solaris Wilds — 600m × 600m</h3>
+            <h3>Solaris Wilds — 1km × 1km</h3>
           </div>
           <button id="close-map-btn" class="icon-btn">✕ Close</button>
         </div>
@@ -145,7 +160,8 @@
         </div>
       </div>
       <div id="touch-actions">
-        <button id="touch-sprint" class="touch-btn">RUN</button>
+        <button id="touch-pulse" class="touch-btn mini" title="Relic Radar (P)">SCAN</button>
+        <button id="touch-sprint" class="touch-btn" title="Toggle Sprint">RUN</button>
         <button id="touch-jump" class="touch-btn jump">JUMP</button>
       </div>
     </div>

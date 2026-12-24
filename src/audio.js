@@ -1,7 +1,7 @@
 // Spatial 3D synthesized Web Audio engine (no external audio files required).
 // Features distance-attenuated ocean surf, waterfall roar, campfire crackle,
 // temple wind chimes, rain patter, footsteps, jump, splash, and relic pickup!
-import { WATERFALL_POS, CAMPFIRE_POS, getTerrainHeight } from "./noise.js";
+import { WATERFALL_POS, CAMPFIRE_POS, TEMPLE_POS, getTerrainHeight } from "./noise.js";
 
 export class SoundEngine {
   constructor() {
@@ -133,7 +133,7 @@ export class SoundEngine {
     }
 
     // Temple ethereal distant chime bell
-    const tmpDist = Math.hypot(playerPos.x + 18, playerPos.z + 20);
+    const tmpDist = Math.hypot(playerPos.x - TEMPLE_POS.x, playerPos.z - TEMPLE_POS.z);
     if (tmpDist < 38) {
       this.chimeTimer -= dt;
       if (this.chimeTimer <= 0) {

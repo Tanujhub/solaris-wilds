@@ -14,7 +14,7 @@ export const LIGHT_PRESETS = {
     skyTop: 0x2268c2,
     skyHorizon: 0xbde2f8,
     fogColor: 0xb8dcf2,
-    fogDensity: 0.0021,
+    fogDensity: 0.0014,
     sunColor: 0xfff5d8,
     sunIntensity: 2.55,
     sunPos: new THREE.Vector3(165, 138, 115),
@@ -35,7 +35,7 @@ export const LIGHT_PRESETS = {
     skyTop: 0x243b70,
     skyHorizon: 0xff9e5e,
     fogColor: 0xe39567,
-    fogDensity: 0.0027,
+    fogDensity: 0.0018,
     sunColor: 0xffaa58,
     sunIntensity: 2.85,
     sunPos: new THREE.Vector3(-215, 52, 125),
@@ -56,7 +56,7 @@ export const LIGHT_PRESETS = {
     skyTop: 0x040914,
     skyHorizon: 0x152742,
     fogColor: 0x0c1b30,
-    fogDensity: 0.0033,
+    fogDensity: 0.0022,
     sunColor: 0xa4c3ff,
     sunIntensity: 0.95,
     sunPos: new THREE.Vector3(-125, 138, -135),
@@ -106,8 +106,8 @@ export function createHeightDataTexture() {
       const wx = (x / (res - 1) - 0.5) * WORLD_SIZE;
       const wz = (z / (res - 1) - 0.5) * WORLD_SIZE;
       const h = getTerrainHeight(wx, wz);
-      // Map [-12 .. +48] to [0 .. 255]
-      const norm = Math.max(0, Math.min(1, (h + 12) / 60));
+      // Map [-14 .. +56] to [0 .. 255]
+      const norm = Math.max(0, Math.min(1, (h + 14) / 70));
       const byteVal = Math.round(norm * 255);
       const i = (z * res + x) * 4;
       data[i] = byteVal;
@@ -131,8 +131,8 @@ export function createEnvironment(scene, renderer) {
   sunLight.castShadow = true;
   sunLight.shadow.mapSize.set(2048, 2048);
   sunLight.shadow.camera.near = 20;
-  sunLight.shadow.camera.far = 520;
-  const s = 185;
+  sunLight.shadow.camera.far = 780;
+  const s = 260;
   sunLight.shadow.camera.left = -s;
   sunLight.shadow.camera.right = s;
   sunLight.shadow.camera.top = s;
@@ -147,7 +147,7 @@ export function createEnvironment(scene, renderer) {
   scene.fog = new THREE.FogExp2(0xb8dcf2, 0.0021);
 
   // Physically styled Rayleigh/Mie Gradient Sky Dome
-  const skyGeo = new THREE.SphereGeometry(540, 32, 22);
+  const skyGeo = new THREE.SphereGeometry(880, 32, 22);
   const skyMat = new THREE.ShaderMaterial({
     side: THREE.BackSide,
     depthWrite: false,
@@ -205,7 +205,7 @@ export function createEnvironment(scene, renderer) {
   for (let i = 0; i < starCount; i++) {
     const theta = rand() * Math.PI * 2;
     const phi = Math.acos(rand() * 0.92 + 0.08);
-    const r = 490;
+    const r = 790;
     starPos[i * 3] = r * Math.sin(phi) * Math.cos(theta);
     starPos[i * 3 + 1] = r * Math.cos(phi);
     starPos[i * 3 + 2] = r * Math.sin(phi) * Math.sin(theta);
@@ -244,7 +244,7 @@ export function createEnvironment(scene, renderer) {
       m.position.set((j - puffs * 0.5) * 9.5, (rand() - 0.5) * 3.2, (rand() - 0.5) * 7.5);
       cluster.add(m);
     }
-    cluster.position.set((rand() - 0.5) * 560, 76 + rand() * 44, (rand() - 0.5) * 560);
+    cluster.position.set((rand() - 0.5) * 920, 96 + rand() * 54, (rand() - 0.5) * 920);
     cluster.userData.speed = 1.6 + rand() * 2.6;
     cloudGroup.add(cluster);
   }
@@ -262,11 +262,12 @@ export function createEnvironment(scene, renderer) {
     blending: THREE.AdditiveBlending,
   });
   const shaftSpots = [
-    { x: -18, y: 46, z: -20 },  // Temple Arch
-    { x: -32, y: 42, z: -80 },  // Waterfall Basin
-    { x: 56, y: 44, z: 22 },    // Twin Oaks valley
-    { x: 112, y: 50, z: -64 },  // Lighthouse Ridge
-    { x: -92, y: 42, z: -38 },  // Pine Plateau
+    { x: -26, y: 48, z: -26 },  // Temple Arch
+    { x: -42, y: 46, z: -124 }, // Waterfall Basin
+    { x: 118, y: 48, z: 62 },   // Twin Oaks Meadow
+    { x: 256, y: 52, z: -90 },  // Lighthouse Isle
+    { x: -158, y: 46, z: -64 }, // Pine Plateau
+    { x: -236, y: 42, z: 184 }, // Coral Atoll
   ];
   for (const sp of shaftSpots) {
     const shaft = new THREE.Mesh(shaftGeo, shaftMat);
@@ -361,7 +362,7 @@ export function createEnvironment(scene, renderer) {
 }
 
 export function createTerrain(scene) {
-  const segs = 200;
+  const segs = 220;
   const geo = new THREE.PlaneGeometry(WORLD_SIZE, WORLD_SIZE, segs, segs);
   geo.rotateX(-Math.PI / 2);
 
@@ -472,7 +473,7 @@ export function createTerrain(scene) {
 
 // Gerstner Wave Ocean Shader with depth-based color, real shoreline foam, caustics, Fresnel, player ripples & rain splashes!
 export function createWater(scene, heightTex) {
-  const geo = new THREE.PlaneGeometry(1100, 1100, 160, 160);
+  const geo = new THREE.PlaneGeometry(1800, 1800, 160, 160);
   geo.rotateX(-Math.PI / 2);
 
   const mat = new THREE.ShaderMaterial({
@@ -557,7 +558,7 @@ export function createWater(scene, heightTex) {
         float terrainH = -12.0;
         if (uv.x > 0.0 && uv.x < 1.0 && uv.y > 0.0 && uv.y < 1.0) {
           float enc = texture2D(uHeightTex, uv).r;
-          terrainH = enc * 60.0 - 12.0;
+          terrainH = enc * 70.0 - 14.0;
         }
         float depth = max(0.0, vWorldPos.y - terrainH);
 

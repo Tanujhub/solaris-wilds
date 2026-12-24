@@ -28,6 +28,9 @@ const playBtn = document.getElementById("play-btn");
 const relicCountEl = document.getElementById("relic-count");
 const relicTotalEl = document.getElementById("relic-total");
 const landmarkEl = document.getElementById("landmark-name");
+const questStageEl = document.getElementById("quest-stage");
+const waypointArrow = document.getElementById("waypoint-arrow");
+const waypointText = document.getElementById("waypoint-text");
 const fpsPill = document.getElementById("fps-pill");
 const coordsEl = document.getElementById("coords");
 const toastEl = document.getElementById("toast");
@@ -42,6 +45,7 @@ const worldMapModal = document.getElementById("worldmap-modal");
 const worldMapCanvas = document.getElementById("worldmap-canvas");
 const worldMapCtx = worldMapCanvas.getContext("2d");
 const closeMapBtn = document.getElementById("close-map-btn");
+const staminaFill = document.getElementById("stamina-fill");
 const oxygenWrap = document.getElementById("oxygen-wrap");
 const oxygenFill = document.getElementById("oxygen-fill");
 const underwaterTint = document.getElementById("underwater-tint");
@@ -54,6 +58,9 @@ const victoryOverlay = document.getElementById("victory-overlay");
 const victoryTimeEl = document.getElementById("victory-time");
 const keepExploringBtn = document.getElementById("keep-exploring-btn");
 const replayBtn = document.getElementById("replay-btn");
+const touchSprintBtn = document.getElementById("touch-sprint");
+const touchJumpBtn = document.getElementById("touch-jump");
+const touchPulseBtn = document.getElementById("touch-pulse");
 
 const setProgress = (pct, msg) => {
   loaderFill.style.width = `${pct}%`;
@@ -70,29 +77,28 @@ renderer.toneMapping = THREE.ACESFilmicToneMapping;
 renderer.toneMappingExposure = 1.06;
 
 const scene = new THREE.Scene();
-const camera = new THREE.PerspectiveCamera(62, window.innerWidth / window.innerHeight, 0.2, 720);
+const camera = new THREE.PerspectiveCamera(62, window.innerWidth / window.innerHeight, 0.2, 1150);
 const sound = new SoundEngine();
 
 setProgress(18, "Baking sky atmosphere & IBL reflections...");
 const env = createEnvironment(scene, renderer);
-setProgress(38, "Carving eroded island terrain & river gully...");
+setProgress(38, "Sculpting 1km × 1km 3-island archipelago...");
 const terrain = createTerrain(scene);
 const heightTex = createHeightDataTexture();
 setProgress(58, "Compiling Gerstner wave & flow-map water shaders...");
 const water = createWater(scene, heightTex);
 const river = createRiver(scene);
-setProgress(78, "Growing fractal forests, waterfall & campfire...");
+setProgress(78, "Growing fractal forests, lush grass & waterfall...");
 const worldProps = populateWorld(scene);
 setProgress(92, "Initializing post-processing & bloom...");
 
-// --- Post-Processing Pipeline (Bloom + Color Grading + Film Grain + Subtle Chromatic Aberration) ---
 const GradeShader = {
   uniforms: {
     tDiffuse: { value: null },
     uTime: { value: 0 },
     uTint: { value: new THREE.Vector3(1.01, 1.0, 0.99) },
-    uGrain: { value: 0.018 },
-    uCA: { value: 0.0011 },
+    uGrain: { value: 0.015 },
+    uCA: { value: 0.0009 },
   },
   vertexShader: `
     varying vec2 vUv;
@@ -112,8 +118,7 @@ const GradeShader = {
       float g = texture2D(tDiffuse, vUv).g;
       float b = texture2D(tDiffuse, vUv - dir * uCA).b;
       vec3 col = vec3(r, g, b) * uTint;
-      float grain = (rand(vUv + fract(uTime * 0.7)) - 0.5) * uGrain;
-      col += grain;
+      col += (rand(vUv + fract(uTime * 0.7)) - 0.5) * uGrain;
       gl_FragColor = vec4(col, 1.0);
     }
   `,
@@ -150,87 +155,136 @@ function refreshAtmosphere() {
 }
 refreshAtmosphere();
 
-// --- Articulated Player Character with Flowing Cloth Scarf ---
+// --- Sleek Smooth Articulated Explorer Character ---
 function createPlayerMesh() {
   const g = new THREE.Group();
-  const tunicMat = new THREE.MeshPhysicalMaterial({ color: 0x226f7d, roughness: 0.78, sheen: 0.65, sheenRoughness: 0.6, sheenColor: new THREE.Color(0x7fd6e2) });
+  const tunicMat = new THREE.MeshPhysicalMaterial({ color: 0x1e6b78, roughness: 0.74, sheen: 0.7, sheenRoughness: 0.55, sheenColor: new THREE.Color(0x88dce8) });
   const skinMat = new THREE.MeshStandardMaterial({ color: 0xe6bc98, roughness: 0.76 });
   const leatherMat = new THREE.MeshStandardMaterial({ color: 0x6b4226, roughness: 0.82 });
-  const scarfMat = new THREE.MeshStandardMaterial({ color: 0xf0a83a, roughness: 0.65, side: THREE.DoubleSide });
-  const pantsMat = new THREE.MeshStandardMaterial({ color: 0x353b42, roughness: 0.88 });
-  const bootMat = new THREE.MeshStandardMaterial({ color: 0x2c1d14, roughness: 0.9 });
-  const hairMat = new THREE.MeshStandardMaterial({ color: 0x2a1c14, roughness: 0.92 });
-  const rollMat = new THREE.MeshStandardMaterial({ color: 0x5d7a47, roughness: 0.9 });
+  const brassMat = new THREE.MeshStandardMaterial({ color: 0xf4c553, roughness: 0.28, metalness: 0.85 });
+  const scarfMat = new THREE.MeshStandardMaterial({ color: 0xf0a030, roughness: 0.65, side: THREE.DoubleSide });
+  const pantsMat = new THREE.MeshStandardMaterial({ color: 0x2e353d, roughness: 0.88 });
+  const bootMat = new THREE.MeshStandardMaterial({ color: 0x2b1c12, roughness: 0.9 });
+  const hairMat = new THREE.MeshStandardMaterial({ color: 0x241710, roughness: 0.92 });
+  const rollMat = new THREE.MeshStandardMaterial({ color: 0x567a42, roughness: 0.9 });
+  const lanternGlowMat = new THREE.MeshStandardMaterial({ color: 0xfff3b0, emissive: 0xffb703, emissiveIntensity: 2.0, roughness: 0.2 });
 
   const bodyPivot = new THREE.Group();
   g.add(bodyPivot);
 
-  const torso = new THREE.Mesh(new THREE.BoxGeometry(0.68, 0.82, 0.4), tunicMat);
-  torso.position.y = 1.25; torso.castShadow = true;
-  const belt = new THREE.Mesh(new THREE.BoxGeometry(0.71, 0.12, 0.43), leatherMat);
-  belt.position.y = 0.92;
-  const head = new THREE.Mesh(new THREE.BoxGeometry(0.46, 0.48, 0.46), skinMat);
+  // Smooth sculpted torso + flared tunic coat hem
+  const torso = new THREE.Mesh(new THREE.CapsuleGeometry(0.32, 0.52, 8, 14), tunicMat);
+  torso.position.y = 1.28; torso.scale.set(1.06, 1.0, 0.78); torso.castShadow = true;
+  const tunicHem = new THREE.Mesh(new THREE.CylinderGeometry(0.34, 0.44, 0.34, 14), tunicMat);
+  tunicHem.position.y = 0.86; tunicHem.castShadow = true;
+  const belt = new THREE.Mesh(new THREE.TorusGeometry(0.33, 0.055, 8, 18), leatherMat);
+  belt.rotation.x = Math.PI / 2; belt.position.y = 0.98;
+  const buckle = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.12, 0.06), brassMat);
+  buckle.position.set(0, 0.98, 0.31);
+
+  // Glowing waist lantern charm!
+  const waistLantern = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.07, 0.18, 8), lanternGlowMat);
+  waistLantern.position.set(0.34, 0.88, 0.14);
+  const playerLight = new THREE.PointLight(0xffcf70, 0.0, 12, 1.6);
+  playerLight.position.set(0.36, 0.95, 0.2);
+
+  // Expressive smooth head + hair + adventurer hat with golden band
+  const head = new THREE.Mesh(new THREE.SphereGeometry(0.28, 16, 14), skinMat);
   head.position.y = 1.98; head.castShadow = true;
-  const hair = new THREE.Mesh(new THREE.BoxGeometry(0.49, 0.18, 0.49), hairMat);
-  hair.position.y = 2.16;
-  const eyeMat = new THREE.MeshBasicMaterial({ color: 0x11161c });
-  const eyeL = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.06, 0.04), eyeMat);
-  eyeL.position.set(-0.1, 2.0, 0.23);
-  const eyeR = eyeL.clone(); eyeR.position.x = 0.1;
-  const brim = new THREE.Mesh(new THREE.CylinderGeometry(0.5, 0.54, 0.06, 12), leatherMat);
-  brim.position.y = 2.24; brim.castShadow = true;
-  const hatTop = new THREE.Mesh(new THREE.CylinderGeometry(0.24, 0.3, 0.26, 10), leatherMat);
-  hatTop.position.y = 2.38;
+  const hair = new THREE.Mesh(new THREE.SphereGeometry(0.29, 14, 12, 0, Math.PI * 2, 0, Math.PI * 0.58), hairMat);
+  hair.position.set(0, 2.0, -0.02);
+  const eyeMat = new THREE.MeshBasicMaterial({ color: 0x101419 });
+  const eyeL = new THREE.Mesh(new THREE.SphereGeometry(0.032, 8, 8), eyeMat);
+  eyeL.position.set(-0.095, 1.99, 0.245);
+  const eyeR = eyeL.clone(); eyeR.position.x = 0.095;
+
+  const brim = new THREE.Mesh(new THREE.CylinderGeometry(0.46, 0.52, 0.05, 18), leatherMat);
+  brim.position.y = 2.18; brim.castShadow = true;
+  const hatBand = new THREE.Mesh(new THREE.CylinderGeometry(0.285, 0.3, 0.07, 16), brassMat);
+  hatBand.position.y = 2.24;
+  const hatTop = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.29, 0.24, 16), leatherMat);
+  hatTop.position.y = 2.34;
 
   // Neck Scarf + Flowing Cloth Tail
-  const scarfRing = new THREE.Mesh(new THREE.TorusGeometry(0.26, 0.075, 6, 14), scarfMat);
-  scarfRing.rotation.x = Math.PI / 2; scarfRing.position.y = 1.7;
-  const scarfTailGeo = new THREE.PlaneGeometry(0.28, 0.95, 2, 6);
-  scarfTailGeo.translate(0, -0.475, 0);
+  const scarfRing = new THREE.Mesh(new THREE.TorusGeometry(0.25, 0.075, 8, 18), scarfMat);
+  scarfRing.rotation.x = Math.PI / 2; scarfRing.position.y = 1.72;
+  const scarfTailGeo = new THREE.PlaneGeometry(0.28, 1.0, 2, 6);
+  scarfTailGeo.translate(0, -0.5, 0);
   const scarfTail = new THREE.Mesh(scarfTailGeo, scarfMat);
-  scarfTail.position.set(0.08, 1.68, -0.24);
+  scarfTail.position.set(0.08, 1.7, -0.22);
   scarfTail.rotation.x = 0.35;
 
-  const pack = new THREE.Mesh(new THREE.BoxGeometry(0.52, 0.58, 0.28), leatherMat);
-  pack.position.set(0, 1.28, -0.34); pack.castShadow = true;
-  const bedroll = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.11, 0.56, 8), rollMat);
-  bedroll.rotation.z = Math.PI / 2; bedroll.position.set(0, 1.62, -0.34);
+  // Leather Backpack + Straps + Bedroll
+  const pack = new THREE.Mesh(new THREE.BoxGeometry(0.48, 0.54, 0.26), leatherMat);
+  pack.position.set(0, 1.32, -0.34); pack.castShadow = true;
+  const flap = new THREE.Mesh(new THREE.BoxGeometry(0.5, 0.14, 0.28), brassMat);
+  flap.position.set(0, 1.56, -0.34);
+  const bedroll = new THREE.Mesh(new THREE.CylinderGeometry(0.105, 0.105, 0.54, 10), rollMat);
+  bedroll.rotation.z = Math.PI / 2; bedroll.position.set(0, 1.66, -0.34);
 
-  bodyPivot.add(torso, belt, head, hair, eyeL, eyeR, brim, hatTop, scarfRing, scarfTail, pack, bedroll);
+  bodyPivot.add(torso, tunicHem, belt, buckle, waistLantern, playerLight, head, hair, eyeL, eyeR, brim, hatBand, hatTop, scarfRing, scarfTail, pack, flap, bedroll);
 
-  // Articulated Arms
-  const armGeo = new THREE.BoxGeometry(0.2, 0.66, 0.2);
-  const armL = new THREE.Group(); armL.position.set(-0.46, 1.56, 0);
-  const armLM = new THREE.Mesh(armGeo, tunicMat); armLM.position.y = -0.28; armLM.castShadow = true;
-  const handL = new THREE.Mesh(new THREE.BoxGeometry(0.17, 0.16, 0.17), skinMat); handL.position.y = -0.62;
-  armL.add(armLM, handL);
-  const armR = new THREE.Group(); armR.position.set(0.46, 1.56, 0);
-  const armRM = new THREE.Mesh(armGeo, tunicMat); armRM.position.y = -0.28; armRM.castShadow = true;
-  const handR = handL.clone(); armR.add(armRM, handR);
+  // Smooth Tapered Capsule Arms
+  const makeArm = (side) => {
+    const piv = new THREE.Group();
+    piv.position.set(side * 0.41, 1.56, 0);
+    const arm = new THREE.Mesh(new THREE.CapsuleGeometry(0.095, 0.44, 6, 10), tunicMat);
+    arm.position.y = -0.28; arm.castShadow = true;
+    const hand = new THREE.Mesh(new THREE.SphereGeometry(0.085, 10, 10), skinMat);
+    hand.position.y = -0.56;
+    piv.add(arm, hand);
+    return piv;
+  };
+  const armL = makeArm(-1);
+  const armR = makeArm(1);
   bodyPivot.add(armL, armR);
 
-  // Articulated Legs & Boots
-  const legGeo = new THREE.BoxGeometry(0.24, 0.62, 0.24);
-  const bootGeo = new THREE.BoxGeometry(0.25, 0.18, 0.32);
-  const legL = new THREE.Group(); legL.position.set(-0.18, 0.82, 0);
-  const legLM = new THREE.Mesh(legGeo, pantsMat); legLM.position.y = -0.31; legLM.castShadow = true;
-  const bootL = new THREE.Mesh(bootGeo, bootMat); bootL.position.set(0, -0.68, 0.04);
-  legL.add(legLM, bootL);
-  const legR = new THREE.Group(); legR.position.set(0.18, 0.82, 0);
-  const legRM = new THREE.Mesh(legGeo, pantsMat); legRM.position.y = -0.31; legRM.castShadow = true;
-  const bootR = bootL.clone(); legR.add(legRM, bootR);
+  // Smooth Tapered Capsule Legs & Sculpted Boots
+  const makeLeg = (side) => {
+    const piv = new THREE.Group();
+    piv.position.set(side * 0.17, 0.82, 0);
+    const leg = new THREE.Mesh(new THREE.CapsuleGeometry(0.115, 0.48, 6, 10), pantsMat);
+    leg.position.y = -0.32; leg.castShadow = true;
+    const boot = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.16, 0.32), bootMat);
+    boot.position.set(0, -0.68, 0.05);
+    piv.add(leg, boot);
+    return piv;
+  };
+  const legL = makeLeg(-1);
+  const legR = makeLeg(1);
   bodyPivot.add(legL, legR);
 
-  g.userData = { bodyPivot, legL, legR, armL, armR, scarfTail, scarfBasePos: scarfTailGeo.attributes.position.array.slice() };
+  g.userData = { bodyPivot, legL, legR, armL, armR, scarfTail, playerLight, scarfBasePos: scarfTailGeo.attributes.position.array.slice() };
   return g;
 }
 
 const player = createPlayerMesh();
-const spawnX = 0, spawnZ = 82;
+const spawnX = 0, spawnZ = 132;
 player.position.set(spawnX, Math.max(WATER_LEVEL + 0.5, getTerrainHeight(spawnX, spawnZ)), spawnZ);
 scene.add(player);
 
-// --- Footprint Decal Pool (fades smoothly on sand & soil!) ---
+// --- Sonar Relic Radar Pulse Ring ---
+const radarRingGeo = new THREE.RingGeometry(0.8, 1.35, 36);
+radarRingGeo.rotateX(-Math.PI / 2);
+const radarRingMat = new THREE.MeshBasicMaterial({
+  color: 0xffd166, transparent: true, opacity: 0, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending,
+});
+const radarRing = new THREE.Mesh(radarRingGeo, radarRingMat);
+scene.add(radarRing);
+let radarLife = 0;
+
+function triggerRadarPulse() {
+  radarRing.position.set(player.position.x, player.position.y + 0.65, player.position.z);
+  radarLife = 1.0;
+  sound.playRelicPickup();
+  const nearest = getNearestUncollectedRelic();
+  if (nearest) {
+    const d = Math.round(Math.hypot(nearest.userData.x - player.position.x, nearest.userData.z - player.position.z));
+    showToast(`📡 Nearest Relic: ${nearest.userData.name} (${d}m away)`);
+  }
+}
+
+// --- Footprint Decal Pool ---
 const footTex = createFootprintTexture();
 const footPool = [];
 const MAX_FEET = 28;
@@ -241,21 +295,17 @@ for (let i = 0; i < MAX_FEET; i++) {
     footGeo,
     new THREE.MeshBasicMaterial({ map: footTex, transparent: true, opacity: 0, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2 })
   );
-  m.visible = false;
-  scene.add(m);
+  m.visible = false; scene.add(m);
   footPool.push({ mesh: m, life: 0 });
 }
-let footCursor = 0;
-let footSide = 1;
-let footTimer = 0;
-
+let footCursor = 0, footSide = 1, footTimer = 0;
 function stampFootprint(x, z, rotY) {
   const y = getTerrainHeight(x, z);
-  if (y < 0.25 || y > 28) return;
+  if (y < 0.25 || y > 32) return;
   const entry = footPool[footCursor];
   footCursor = (footCursor + 1) % MAX_FEET;
   footSide *= -1;
-  entry.mesh.position.set(x + Math.cos(rotY) * 0.18 * footSide, y + 0.04, z - Math.sin(rotY) * 0.18 * footSide);
+  entry.mesh.position.set(x + Math.cos(rotY) * 0.17 * footSide, y + 0.05, z - Math.sin(rotY) * 0.17 * footSide);
   entry.mesh.rotation.y = rotY;
   entry.mesh.visible = true;
   entry.life = 1.0;
@@ -269,9 +319,8 @@ const splashVel = [];
 for (let i = 0; i < splashCount; i++) splashVel.push(new THREE.Vector3());
 const splashGeo = new THREE.BufferGeometry();
 splashGeo.setAttribute("position", new THREE.BufferAttribute(splashPos, 3));
-const splashMat = new THREE.PointsMaterial({ color: 0xe6f8ff, size: 1.15, map: splashTex, transparent: true, opacity: 0, depthWrite: false });
-const splashPts = new THREE.Points(splashGeo, splashMat);
-scene.add(splashPts);
+const splashMat = new THREE.PointsMaterial({ color: 0xe6f8ff, size: 1.2, map: splashTex, transparent: true, opacity: 0, depthWrite: false });
+scene.add(new THREE.Points(splashGeo, splashMat));
 let splashLife = 0;
 
 function triggerSplash(x, z) {
@@ -287,27 +336,28 @@ function triggerSplash(x, z) {
   sound.playSplash();
 }
 
-// --- Bake Crisp Terrain Maps (Minimap + Full Atlas Map) ---
+// --- Bake Crisp Terrain Maps (1km × 1km Archipelago) ---
 function bakeTerrainCanvas(targetCanvas) {
   const sz = targetCanvas.width;
   const ctx = targetCanvas.getContext("2d");
   const img = ctx.createImageData(sz, sz);
+  const span = WORLD_SIZE * 0.88;
   for (let py = 0; py < sz; py++) {
     for (let px = 0; px < sz; px++) {
-      const wx = (px / sz - 0.5) * WORLD_SIZE * 0.85;
-      const wz = (py / sz - 0.5) * WORLD_SIZE * 0.85;
+      const wx = (px / sz - 0.5) * span;
+      const wz = (py / sz - 0.5) * span;
       const h = getTerrainHeight(wx, wz);
       const i = (py * sz + px) * 4;
       if (h < WATER_LEVEL) {
-        const d = Math.min(1, -h / 10);
+        const d = Math.min(1, -h / 11);
         img.data[i] = Math.round(32 - d * 22);
-        img.data[i + 1] = Math.round(135 - d * 78);
-        img.data[i + 2] = Math.round(168 - d * 68);
+        img.data[i + 1] = Math.round(138 - d * 80);
+        img.data[i + 2] = Math.round(170 - d * 70);
       } else if (h < 2.2) {
         img.data[i] = 216; img.data[i + 1] = 192; img.data[i + 2] = 136;
-      } else if (h < 18) {
-        img.data[i] = 74; img.data[i + 1] = 130; img.data[i + 2] = 62;
-      } else if (h < 30) {
+      } else if (h < 19) {
+        img.data[i] = 74; img.data[i + 1] = 132; img.data[i + 2] = 62;
+      } else if (h < 32) {
         img.data[i] = 108; img.data[i + 1] = 110; img.data[i + 2] = 100;
       } else {
         img.data[i] = 232; img.data[i + 1] = 238; img.data[i + 2] = 244;
@@ -316,19 +366,14 @@ function bakeTerrainCanvas(targetCanvas) {
     }
   }
   ctx.putImageData(img, 0, 0);
-  // Draw river polyline overlay
-  const toMap = (wx, wz) => [
-    (wx / (WORLD_SIZE * 0.85) + 0.5) * sz,
-    (wz / (WORLD_SIZE * 0.85) + 0.5) * sz,
-  ];
+  const toMap = (wx, wz) => [(wx / span + 0.5) * sz, (wz / span + 0.5) * sz];
   ctx.strokeStyle = "rgba(72, 200, 232, 0.85)";
-  ctx.lineWidth = Math.max(2, sz * 0.012);
+  ctx.lineWidth = Math.max(2, sz * 0.011);
   ctx.lineCap = "round";
   ctx.beginPath();
   RIVER_PATH.forEach((pt, idx) => {
     const [rx, ry] = toMap(pt.x, pt.z);
-    if (idx === 0) ctx.moveTo(rx, ry);
-    else ctx.lineTo(rx, ry);
+    if (idx === 0) ctx.moveTo(rx, ry); else ctx.lineTo(rx, ry);
   });
   ctx.stroke();
   return ctx.getImageData(0, 0, sz, sz);
@@ -339,27 +384,23 @@ const worldMapBase = bakeTerrainCanvas(worldMapCanvas);
 
 function renderMapOverlay(ctx, baseImg, sz, showLabels) {
   ctx.putImageData(baseImg, 0, 0);
-  const toMap = (wx, wz) => [
-    (wx / (WORLD_SIZE * 0.85) + 0.5) * sz,
-    (wz / (WORLD_SIZE * 0.85) + 0.5) * sz,
-  ];
+  const span = WORLD_SIZE * 0.88;
+  const toMap = (wx, wz) => [(wx / span + 0.5) * sz, (wz / span + 0.5) * sz];
 
-  // Landmarks
-  for (const lm of LANDMARKS) {
-    const [lx, ly] = toMap(lm.x, lm.z);
-    if (showLabels) {
-      ctx.fillStyle = "rgba(79, 209, 197, 0.85)";
-      ctx.beginPath(); ctx.arc(lx, ly, 3.8, 0, Math.PI * 2); ctx.fill();
-      ctx.font = "600 11px Inter, sans-serif";
+  if (showLabels) {
+    for (const lm of LANDMARKS) {
+      const [lx, ly] = toMap(lm.x, lm.z);
+      ctx.fillStyle = "rgba(79, 209, 197, 0.9)";
+      ctx.beginPath(); ctx.arc(lx, ly, 3.6, 0, Math.PI * 2); ctx.fill();
+      ctx.font = "600 10px Inter, sans-serif";
       ctx.textAlign = "center";
-      ctx.fillStyle = "rgba(0,0,0,0.65)";
-      ctx.fillText(lm.name, lx + 1, ly - 9);
+      ctx.fillStyle = "rgba(0,0,0,0.7)";
+      ctx.fillText(lm.name, lx + 1, ly - 8);
       ctx.fillStyle = "#eaf6fa";
-      ctx.fillText(lm.name, lx, ly - 10);
+      ctx.fillText(lm.name, lx, ly - 9);
     }
   }
 
-  // Pulsing Solar Relics
   const pulse = 0.8 + 0.35 * Math.sin(elapsed * 5);
   for (const r of worldProps.relics) {
     if (r.userData.collected) continue;
@@ -370,13 +411,11 @@ function renderMapOverlay(ctx, baseImg, sz, showLabels) {
     ctx.beginPath(); ctx.arc(mx, my, showLabels ? 4.2 : 3.2, 0, Math.PI * 2); ctx.fill();
   }
 
-  // Compass N
   ctx.fillStyle = "rgba(255,255,255,0.9)";
   ctx.font = `bold ${showLabels ? 14 : 10}px sans-serif`;
   ctx.textAlign = "center";
   ctx.fillText("N", sz / 2, showLabels ? 20 : 12);
 
-  // Player arrow
   const [px, py] = toMap(player.position.x, player.position.z);
   ctx.save();
   ctx.translate(px, py);
@@ -391,7 +430,7 @@ function renderMapOverlay(ctx, baseImg, sz, showLabels) {
   ctx.restore();
 }
 
-// --- Game State ---
+// --- Game State & Quest Logic ---
 let gameStarted = false;
 let firstPerson = false;
 let mapOpen = false;
@@ -404,14 +443,56 @@ let camYaw = 0;
 let camPitch = 0.24;
 let camShake = 0;
 let toastTimer = 0;
+let stamina = 100;
 let oxygen = 100;
+let sprintToggle = false;
+let swiftBootsUnlocked = false;
+let templeIgnited = false;
 let elapsed = 0;
 let fpsFrames = 0;
 let fpsAcc = 0;
 
 relicTotalEl.textContent = String(worldProps.relics.length);
 
-function showToast(msg, duration = 2.6) {
+function getNearestUncollectedRelic() {
+  let best = null, bestD = Infinity;
+  for (const r of worldProps.relics) {
+    if (r.userData.collected) continue;
+    const d = Math.hypot(r.userData.x - player.position.x, r.userData.z - player.position.z);
+    if (d < bestD) { bestD = d; best = r; }
+  }
+  return best;
+}
+
+function updateQuestUI() {
+  if (collectedCount < 3) {
+    questStageEl.textContent = `Stage 1 · Coastal Relics (${collectedCount}/3)`;
+  } else if (collectedCount < 6) {
+    questStageEl.textContent = `Stage 2 · Highland Relics (${collectedCount - 3}/3)`;
+  } else if (collectedCount < 10) {
+    questStageEl.textContent = `Stage 3 · Restore Lighthouse (${collectedCount - 6}/4)`;
+  } else {
+    questStageEl.textContent = "Quest Complete · Island Restored!";
+  }
+
+  const nearest = getNearestUncollectedRelic();
+  if (!nearest) {
+    waypointText.textContent = "All Relics Found!";
+    waypointArrow.style.opacity = "0.25";
+    return;
+  }
+  const dx = nearest.userData.x - player.position.x;
+  const dz = nearest.userData.z - player.position.z;
+  const dist = Math.round(Math.hypot(dx, dz));
+  // Angle relative to camera forward (-sin(yaw), -cos(yaw))
+  const worldAngle = Math.atan2(-dx, -dz);
+  const relDeg = ((worldAngle - camYaw) * 180) / Math.PI;
+  waypointArrow.style.opacity = "1";
+  waypointArrow.style.transform = `rotate(${-relDeg}deg)`;
+  waypointText.textContent = `${dist}m · ${nearest.userData.name}`;
+}
+
+function showToast(msg, duration = 2.8) {
   toastEl.textContent = msg;
   toastEl.classList.remove("hidden");
   toastTimer = duration;
@@ -429,6 +510,13 @@ function toggleRain() {
   rainBtn.classList.toggle("active", isRaining);
   refreshAtmosphere();
   showToast(isRaining ? "🌧 Tropical rainstorm rolled in" : "☀ Skies clearing up");
+}
+
+function toggleSprint() {
+  sprintToggle = !sprintToggle;
+  touchSprintBtn.classList.toggle("active", sprintToggle);
+  touchSprintBtn.textContent = sprintToggle ? "RUN ✓" : "RUN";
+  showToast(sprintToggle ? "Sprint Mode ON" : "Walking Mode", 1.2);
 }
 
 function toggleMap() {
@@ -469,22 +557,23 @@ playBtn.addEventListener("click", () => {
   startTimeMs = performance.now();
   titleOverlay.classList.add("hidden");
   hud.classList.remove("hidden");
-  showToast("Find all 8 Solar Relics · Press M for World Atlas", 3.4);
+  showToast("Stage 1: Follow the compass arrow to find 10 Solar Relics!", 3.6);
 });
 
 keepExploringBtn.addEventListener("click", () => victoryOverlay.classList.add("hidden"));
 replayBtn.addEventListener("click", () => {
-  collectedCount = 0;
+  collectedCount = 0; swiftBootsUnlocked = false; templeIgnited = false;
   relicCountEl.textContent = "0";
   worldProps.relics.forEach((r) => { r.userData.collected = false; r.visible = true; });
   player.position.set(spawnX, Math.max(WATER_LEVEL + 0.5, getTerrainHeight(spawnX, spawnZ)), spawnZ);
-  vy = 0; oxygen = 100;
+  vy = 0; oxygen = 100; stamina = 100; sprintToggle = false;
+  touchSprintBtn.classList.remove("active"); touchSprintBtn.textContent = "RUN";
   startTimeMs = performance.now();
   victoryOverlay.classList.add("hidden");
   showToast("New expedition started!");
 });
 
-// --- Input Controls ---
+// --- Input Controls (Keyboard + Drag + Reliable Touch Toggle Buttons) ---
 const keys = {};
 window.addEventListener("keydown", (e) => {
   keys[e.code] = true;
@@ -493,6 +582,7 @@ window.addEventListener("keydown", (e) => {
   if (e.code === "KeyR") toggleRain();
   if (e.code === "KeyV") camBtn.click();
   if (e.code === "KeyM") toggleMap();
+  if (e.code === "KeyP") triggerRadarPulse();
 });
 window.addEventListener("keyup", (e) => { keys[e.code] = false; });
 
@@ -507,10 +597,9 @@ window.addEventListener("pointermove", (e) => {
 });
 window.addEventListener("pointerup", () => { dragging = false; });
 
-// Mobile Touch Joystick & Buttons
 const joyZone = document.getElementById("joystick-zone");
 const joyKnob = document.getElementById("joystick-knob");
-let joyVec = { x: 0, y: 0 }, joyActiveId = null, touchSprint = false, touchJump = false;
+let joyVec = { x: 0, y: 0 }, joyActiveId = null, touchJump = false;
 
 joyZone.addEventListener("touchstart", (e) => {
   e.preventDefault(); joyActiveId = e.changedTouches[0].identifier; updateJoystick(e.changedTouches[0]);
@@ -533,10 +622,25 @@ function updateJoystick(t) {
   joyVec.x = dx / 42; joyVec.y = dy / 42;
 }
 
-document.getElementById("touch-sprint").addEventListener("touchstart", (e) => { e.preventDefault(); touchSprint = true; }, { passive: false });
-document.getElementById("touch-sprint").addEventListener("touchend", () => { touchSprint = false; });
-document.getElementById("touch-jump").addEventListener("touchstart", (e) => { e.preventDefault(); touchJump = true; }, { passive: false });
-document.getElementById("touch-jump").addEventListener("touchend", () => { touchJump = false; });
+// Reliable RUN toggle (works on BOTH single tap on mobile AND click on desktop!)
+let lastSprintTap = 0;
+const handleSprintTap = (e) => {
+  e.preventDefault();
+  e.stopPropagation();
+  const now = performance.now();
+  if (now - lastSprintTap < 160) return;
+  lastSprintTap = now;
+  toggleSprint();
+};
+touchSprintBtn.addEventListener("touchstart", handleSprintTap, { passive: false });
+touchSprintBtn.addEventListener("click", handleSprintTap);
+
+touchPulseBtn.addEventListener("touchstart", (e) => { e.preventDefault(); triggerRadarPulse(); }, { passive: false });
+touchPulseBtn.addEventListener("click", triggerRadarPulse);
+
+touchJumpBtn.addEventListener("touchstart", (e) => { e.preventDefault(); touchJump = true; }, { passive: false });
+touchJumpBtn.addEventListener("touchend", () => { touchJump = false; });
+touchJumpBtn.addEventListener("touchcancel", () => { touchJump = false; });
 
 window.addEventListener("resize", () => {
   camera.aspect = window.innerWidth / window.innerHeight;
@@ -545,39 +649,27 @@ window.addEventListener("resize", () => {
   if (composer) composer.setSize(window.innerWidth, window.innerHeight);
 });
 
-// Finish Loading
 setProgress(100, "Ready!");
 setTimeout(() => {
   loader.style.opacity = "0";
-  setTimeout(() => { loader.classList.add("hidden"); titleOverlay.classList.remove("hidden"); }, 520);
-}, 240);
+  setTimeout(() => { loader.classList.add("hidden"); titleOverlay.classList.remove("hidden"); }, 500);
+}, 220);
 
-// Screen-space Sun Lens Flare updater
 const sunScreenVec = new THREE.Vector3();
 const camFwdVec = new THREE.Vector3();
 function updateLensFlare() {
-  if (currentLight === "night" || isRaining) {
-    lensFlare.classList.add("hidden");
-    return;
-  }
+  if (currentLight === "night" || isRaining) { lensFlare.classList.add("hidden"); return; }
   const sunDir = env.sunLight.position.clone().normalize();
   camera.getWorldDirection(camFwdVec);
   const dot = camFwdVec.dot(sunDir);
-  if (dot < 0.35) {
-    lensFlare.classList.add("hidden");
-    return;
-  }
+  if (dot < 0.35) { lensFlare.classList.add("hidden"); return; }
   sunScreenVec.copy(env.sunLight.position).project(camera);
   if (sunScreenVec.z > 1) { lensFlare.classList.add("hidden"); return; }
-
   const sx = (sunScreenVec.x * 0.5 + 0.5) * window.innerWidth;
   const sy = (-sunScreenVec.y * 0.5 + 0.5) * window.innerHeight;
-  const cx = window.innerWidth * 0.5;
-  const cy = window.innerHeight * 0.5;
-  const opacity = Math.min(1, (dot - 0.35) * 1.65) * 0.78;
-
+  const cx = window.innerWidth * 0.5, cy = window.innerHeight * 0.5;
   lensFlare.classList.remove("hidden");
-  lensFlare.style.opacity = opacity.toFixed(2);
+  lensFlare.style.opacity = (Math.min(1, (dot - 0.35) * 1.65) * 0.72).toFixed(2);
   flareCore.style.left = `${sx}px`; flareCore.style.top = `${sy}px`;
   flareStreak.style.left = `${sx}px`; flareStreak.style.top = `${sy}px`;
   flareR1.style.left = `${cx + (cx - sx) * 0.45}px`; flareR1.style.top = `${cy + (cy - sy) * 0.45}px`;
@@ -592,22 +684,28 @@ function animate() {
   const dt = Math.min(clock.getDelta(), 0.05);
   elapsed += dt;
 
-  // FPS Pill update
   fpsFrames++; fpsAcc += dt;
   if (fpsAcc >= 0.5) {
     fpsPill.textContent = `${Math.round(fpsFrames / fpsAcc)} FPS`;
     fpsFrames = 0; fpsAcc = 0;
   }
 
-  // World shaders & animations
   water.material.uniforms.uTime.value = elapsed;
   river.material.uniforms.uTime.value = elapsed;
   if (gradePass) gradePass.uniforms.uTime.value = elapsed;
-  worldProps.update(elapsed, dt, currentLight, player.position, isRaining);
+  worldProps.update(elapsed, dt, currentLight, player.position, isRaining, templeIgnited);
 
   for (const c of env.cloudGroup.children) {
     c.position.x += c.userData.speed * (isRaining ? 2.1 : 1.0) * dt;
-    if (c.position.x > 300) c.position.x = -300;
+    if (c.position.x > 460) c.position.x = -460;
+  }
+
+  // Update radar pulse ring
+  if (radarLife > 0) {
+    radarLife = Math.max(0, radarLife - dt * 0.8);
+    const sc = 1 + (1 - radarLife) * 32;
+    radarRing.scale.set(sc, sc, 1);
+    radarRingMat.opacity = radarLife * 0.85;
   }
 
   // Fade footprints
@@ -619,7 +717,7 @@ function animate() {
     }
   }
 
-  // Animate splash particles
+  // Splash particles
   if (splashLife > 0) {
     splashLife = Math.max(0, splashLife - dt * 1.45);
     const sp = splashGeo.attributes.position.array;
@@ -639,9 +737,9 @@ function animate() {
   }
 
   if (!gameStarted) {
-    const a = elapsed * 0.14;
-    camera.position.set(Math.cos(a) * 168, 68 + Math.sin(elapsed * 0.35) * 6, Math.sin(a) * 168);
-    camera.lookAt(12, 12, -18);
+    const a = elapsed * 0.12;
+    camera.position.set(Math.cos(a) * 265, 92 + Math.sin(elapsed * 0.3) * 8, Math.sin(a) * 265);
+    camera.lookAt(18, 12, -20);
     updateLensFlare();
     if (composer && qualityMode === "High") composer.render();
     else renderer.render(scene, camera);
@@ -660,10 +758,21 @@ function animate() {
   }
 
   const moving = Math.hypot(moveF, moveR) > 0.08;
-  const sprinting = keys["ShiftLeft"] || keys["ShiftRight"] || touchSprint;
+  const wantsSprint = keys["ShiftLeft"] || keys["ShiftRight"] || sprintToggle;
+  const sprinting = wantsSprint && moving && stamina > 2;
+
+  // Stamina logic (tied to RUN button!)
+  if (sprinting) {
+    stamina = Math.max(0, stamina - 14 * dt);
+  } else {
+    stamina = Math.min(100, stamina + (moving ? 14 : 28) * dt);
+  }
+  staminaFill.style.width = `${stamina}%`;
+
   const terrainYBefore = getTerrainHeight(player.position.x, player.position.z);
   const inWaterNow = (WATER_LEVEL - terrainYBefore) > 0.45;
-  const speed = inWaterNow ? (sprinting ? 11.5 : 8.2) : (sprinting ? 21 : 12.5);
+  const boost = swiftBootsUnlocked ? 1.18 : 1.0;
+  const speed = (inWaterNow ? (sprinting ? 14 : 9.2) : (sprinting ? 26 : 14.5)) * boost;
 
   const fwd = new THREE.Vector3(-Math.sin(camYaw), 0, -Math.cos(camYaw));
   const right = new THREE.Vector3(Math.cos(camYaw), 0, -Math.sin(camYaw));
@@ -672,16 +781,15 @@ function animate() {
     moveDir.addScaledVector(fwd, moveF).addScaledVector(right, moveR).normalize();
     player.position.addScaledVector(moveDir, speed * dt);
     const targetRot = Math.atan2(moveDir.x, moveDir.z);
-    // Smooth shortest-angle rotation
     let diff = targetRot - player.rotation.y;
     while (diff > Math.PI) diff -= Math.PI * 2;
     while (diff < -Math.PI) diff += Math.PI * 2;
     player.rotation.y += diff * Math.min(1, dt * 11);
   }
 
-  // World boundary & solid Lighthouse / Temple pillar collisions
-  player.position.x = THREE.MathUtils.clamp(player.position.x, -238, 238);
-  player.position.z = THREE.MathUtils.clamp(player.position.z, -238, 238);
+  // Expanded 1km × 1km island boundaries & solid landmark collisions
+  player.position.x = THREE.MathUtils.clamp(player.position.x, -430, 430);
+  player.position.z = THREE.MathUtils.clamp(player.position.z, -430, 430);
   for (const col of worldProps.colliders) {
     const dx = player.position.x - col.x;
     const dz = player.position.z - col.z;
@@ -693,7 +801,7 @@ function animate() {
     }
   }
 
-  // Terrain / Water height, Swimming, Ripples, Splash & Drowning Oxygen Physics
+  // Water, Swimming, Splash & Breath Oxygen Logic
   const terrainY = getTerrainHeight(player.position.x, player.position.z);
   const waterDepth = WATER_LEVEL - terrainY;
   const inDeepWater = waterDepth > 1.05;
@@ -701,29 +809,28 @@ function animate() {
 
   water.material.uniforms.uPlayerPos.value.copy(player.position);
   water.material.uniforms.uPlayerInWater.value = inWaterNow ? (moving ? 1.0 : 0.45) : 0.0;
-
   if (inWaterNow && !wasInWater) triggerSplash(player.position.x, player.position.z);
   wasInWater = inWaterNow;
 
   if (inDeepWater) {
-    oxygen = Math.max(0, oxygen - (sprinting ? 11 : 6.5) * dt);
+    oxygen = Math.max(0, oxygen - (sprinting ? 10 : 5.8) * dt);
     oxygenWrap.classList.remove("hidden");
     oxygenFill.style.width = `${oxygen}%`;
     underwaterTint.classList.toggle("hidden", player.position.y > WATER_LEVEL - 0.85);
     if (oxygen <= 0) {
       player.position.set(spawnX, Math.max(WATER_LEVEL + 0.5, getTerrainHeight(spawnX, spawnZ)), spawnZ);
-      oxygen = 100; vy = 0;
+      oxygen = 100; stamina = 100; vy = 0;
       showToast("⚠ Ran out of breath! Returned to Sunlit Cove.", 3.2);
     }
   } else {
-    oxygen = Math.min(100, oxygen + 28 * dt);
+    oxygen = Math.min(100, oxygen + 30 * dt);
     if (oxygen >= 99) oxygenWrap.classList.add("hidden");
     oxygenFill.style.width = `${oxygen}%`;
     underwaterTint.classList.add("hidden");
   }
 
   if ((keys["Space"] || touchJump) && (grounded || inDeepWater)) {
-    vy = inDeepWater ? 6.8 : 13.8;
+    vy = inDeepWater ? 7.0 : 14.2;
     grounded = false;
     if (!inDeepWater) sound.playJump();
   }
@@ -733,42 +840,41 @@ function animate() {
 
   if (player.position.y <= floorY) {
     if (!grounded && prevVy < -14 && !inDeepWater) camShake = Math.min(0.45, Math.abs(prevVy) * 0.015);
-    player.position.y = floorY;
-    vy = 0; grounded = true;
+    player.position.y = floorY; vy = 0; grounded = true;
   }
   camShake = Math.max(0, camShake - dt * 1.8);
 
-  // Articulated Walk / Swim / Cloth Scarf Animation
-  const { bodyPivot, legL, legR, armL, armR, scarfTail, scarfBasePos } = player.userData;
+  // Articulated Walk / Swim / Scarf / Night Lantern Light
+  const { bodyPivot, legL, legR, armL, armR, scarfTail, playerLight, scarfBasePos } = player.userData;
+  playerLight.intensity = currentLight === "night" ? 3.8 : currentLight === "golden" ? 1.2 : 0.0;
+
   if (inDeepWater) {
     const stroke = Math.sin(elapsed * 5.2);
-    armL.rotation.x = -1.2 + stroke * 0.7;
-    armR.rotation.x = -1.2 - stroke * 0.7;
-    legL.rotation.x = stroke * 0.45;
-    legR.rotation.x = -stroke * 0.45;
+    armL.rotation.x = -1.2 + stroke * 0.7; armR.rotation.x = -1.2 - stroke * 0.7;
+    legL.rotation.x = stroke * 0.45; legR.rotation.x = -stroke * 0.45;
     bodyPivot.rotation.x = 0.28;
   } else if (moving && grounded) {
-    const swing = Math.sin(elapsed * (sprinting ? 14.2 : 9.5)) * 0.64;
+    const swing = Math.sin(elapsed * (sprinting ? 14.5 : 9.5)) * 0.65;
     legL.rotation.x = swing; legR.rotation.x = -swing;
     armL.rotation.x = -swing * 0.85; armR.rotation.x = swing * 0.85;
-    bodyPivot.rotation.x = THREE.MathUtils.lerp(bodyPivot.rotation.x, sprinting ? 0.14 : 0.05, dt * 8);
+    bodyPivot.rotation.x = THREE.MathUtils.lerp(bodyPivot.rotation.x, sprinting ? 0.16 : 0.05, dt * 8);
     footTimer -= dt;
     if (footTimer <= 0) {
-      footTimer = sprinting ? 0.25 : 0.39;
+      footTimer = sprinting ? 0.23 : 0.38;
       stampFootprint(player.position.x, player.position.z, player.rotation.y);
     }
   } else {
     legL.rotation.x *= 0.85; legR.rotation.x *= 0.85;
     armL.rotation.x *= 0.85; armR.rotation.x *= 0.85;
     bodyPivot.rotation.x = THREE.MathUtils.lerp(bodyPivot.rotation.x, 0, dt * 8);
+    bodyPivot.position.y = Math.sin(elapsed * 2.2) * 0.025; // subtle breathing idle
   }
 
   // Flowing cloth scarf simulation
   const stArr = scarfTail.geometry.attributes.position.array;
   const flutterAmp = (moving ? (sprinting ? 0.24 : 0.15) : 0.07) * (isRaining ? 1.5 : 1.0);
   for (let i = 0; i < stArr.length; i += 3) {
-    const by = scarfBasePos[i + 1]; // 0 at neck .. -0.95 at tip
-    const pin = Math.min(1, Math.abs(by) / 0.95);
+    const pin = Math.min(1, Math.abs(scarfBasePos[i + 1]) / 1.0);
     stArr[i + 2] = scarfBasePos[i + 2] - pin * (moving ? 0.38 : 0.08) + Math.sin(elapsed * (moving ? 11 : 4.5) - pin * 4.5) * flutterAmp * pin;
   }
   scarfTail.geometry.attributes.position.needsUpdate = true;
@@ -776,7 +882,7 @@ function animate() {
   sound.playFootstep(dt, moving && !inWaterNow, sprinting, grounded, terrainY < 2.2);
   sound.updateSpatial(dt, player.position, isRaining);
 
-  // Camera follow + 1st-person head bob + landing shake
+  // Camera follow + head bob + landing shake
   const shakeX = (Math.random() - 0.5) * camShake;
   const shakeY = (Math.random() - 0.5) * camShake;
   if (firstPerson) {
@@ -801,32 +907,52 @@ function animate() {
     camera.lookAt(player.position.x, player.position.y + 1.85, player.position.z);
   }
 
-  // Relic Pickups
+  // Healing Sunberry Pickups (restore Stamina & Breath!)
+  for (const b of worldProps.berries) {
+    if (b.userData.picked) continue;
+    if (player.position.distanceTo(b.position) < 2.6) {
+      b.userData.picked = true;
+      b.userData.respawn = 45;
+      b.visible = false;
+      stamina = 100; oxygen = 100;
+      sound.playJump();
+      showToast("🍓 Sunberry eaten! Stamina & Breath restored!", 2.2);
+    }
+  }
+
+  // Relic Pickups + Multi-Stage Quest Progression Logic
   for (const r of worldProps.relics) {
     if (r.userData.collected) continue;
-    if (player.position.distanceTo(r.position) < 3.8) {
+    if (player.position.distanceTo(r.position) < 4.0) {
       r.userData.collected = true;
       r.visible = false;
       collectedCount++;
       relicCountEl.textContent = String(collectedCount);
       sound.playRelicPickup();
-      showToast(`◆ Relic Found: ${r.userData.name} (${collectedCount}/${worldProps.relics.length})`);
-      if (collectedCount === worldProps.relics.length) {
+
+      if (collectedCount === 3 && !swiftBootsUnlocked) {
+        swiftBootsUnlocked = true;
+        showToast("⚡ Stage 1 Complete! Swift Boots unlocked (+18% speed)!", 4.0);
+      } else if (collectedCount === 6 && !templeIgnited) {
+        templeIgnited = true;
+        showToast("✨ Stage 2 Complete! Temple Arch Ring ignited!", 4.0);
+      } else if (collectedCount === worldProps.relics.length) {
         const secs = Math.floor((performance.now() - startTimeMs) / 1000);
-        victoryTimeEl.textContent = `You gathered all 8 Solar Relics in ${Math.floor(secs / 60)}m ${secs % 60}s and re-ignited the Lighthouse!`;
+        victoryTimeEl.textContent = `You gathered all 10 Solar Relics in ${Math.floor(secs / 60)}m ${secs % 60}s and restored the 1km archipelago!`;
         victoryOverlay.classList.remove("hidden");
+      } else {
+        showToast(`◆ Relic Found: ${r.userData.name} (${collectedCount}/${worldProps.relics.length})`);
       }
     }
   }
 
-  // Update HUD & Maps
+  updateQuestUI();
   landmarkEl.textContent = getNearestLandmark(player.position.x, player.position.z);
   coordsEl.textContent = `X: ${Math.round(player.position.x)}  Z: ${Math.round(player.position.z)}  Y: ${Math.round(player.position.y)}`;
   renderMapOverlay(minimapCtx, minimapBase, minimapCanvas.width, false);
   if (mapOpen) renderMapOverlay(worldMapCtx, worldMapBase, worldMapCanvas.width, true);
 
   updateLensFlare();
-
   if (composer && qualityMode === "High") composer.render();
   else renderer.render(scene, camera);
 }
