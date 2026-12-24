@@ -129,6 +129,9 @@
       <button id="quality-btn" class="icon-btn" title="Graphics Quality">High</button>
       <button id="cam-btn" class="icon-btn" title="Toggle Camera (V)">3rd Person</button>
       <button id="love-btn" class="icon-btn love-pill hidden" title="Send Love / Hold Hands (H)">♥ Together</button>
+      <button id="chat-toggle-btn" class="icon-btn" title="Couple Chat (Enter)">💬</button>
+      <button id="tp-partner-btn" class="icon-btn" title="Teleport to Partner">→♥</button>
+      <button id="photo-btn" class="icon-btn" title="Snap Couple Postcard (F)">📸</button>
       <button id="audio-btn" class="icon-btn" title="Toggle Sound">🔊</button>
     </div>
 
@@ -171,8 +174,22 @@
       </div>
     </div>
 
-    <!-- Projected 3D Floating Name Tag for Partner -->
+    <!-- Projected 3D Floating Name Tag & Speech Bubble for Partner -->
     <div id="partner-tag" class="partner-tag hidden"></div>
+    <div id="partner-bubble" class="partner-bubble hidden"></div>
+
+    <!-- Compact Couple Chat Drawer -->
+    <div id="chat-drawer" class="chat-drawer hidden">
+      <div class="chat-chips">
+        <button type="button" class="chat-chip" data-msg="I love you ♥">I love you ♥</button>
+        <button type="button" class="chat-chip" data-msg="Come here!">Come here!</button>
+        <button type="button" class="chat-chip" data-msg="Look at the view! ✨">Nice view! ✨</button>
+      </div>
+      <div class="chat-input-row">
+        <input id="chat-input" type="text" maxlength="60" placeholder="Say something sweet..." />
+        <button type="button" id="chat-send-btn" class="coop-btn">Send</button>
+      </div>
+    </div>
 
     <!-- Romantic Proposal Modal -->
     <div id="proposal-overlay" class="hidden">

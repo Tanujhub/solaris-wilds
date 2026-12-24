@@ -84,6 +84,13 @@ const roomShareRow = document.getElementById("room-share-row");
 const activeRoomCodeEl = document.getElementById("active-room-code");
 const copyCodeBtn = document.getElementById("copy-code-btn");
 const coopPill = document.getElementById("coop-pill");
+const chatToggleBtn = document.getElementById("chat-toggle-btn");
+const chatDrawer = document.getElementById("chat-drawer");
+const chatInput = document.getElementById("chat-input");
+const chatSendBtn = document.getElementById("chat-send-btn");
+const tpPartnerBtn = document.getElementById("tp-partner-btn");
+const photoBtn = document.getElementById("photo-btn");
+const partnerBubble = document.getElementById("partner-bubble");
 
 const setProgress = (pct, msg) => {
   loaderFill.style.width = `${pct}%`;
@@ -602,7 +609,71 @@ let proposalTriggered = false;
 let partnerFollowing = false;
 let proposalOpen = false;
 let remoteGenderSynced = "";
+let bubbleTimer = 0;
+let chatOpen = false;
 let elapsed = 0;
+
+function showPartnerBubble(text, duration = 4.5) {
+  partnerBubble.textContent = text;
+  partnerBubble.classList.remove("hidden");
+  bubbleTimer = duration;
+}
+
+const AI_REPLIES = [
+  "I love being here with you ♥",
+  "This island feels magical with you!",
+  "Always by your side ✨",
+  "Look at the sky — so peaceful!",
+  "Let's explore the waterfall next!",
+];
+
+function sendChatMessage(rawText) {
+  const txt = (rawText || "").trim();
+  if (!txt) return;
+  chatInput.value = "";
+  sound.playHeartChime();
+  if (mp.connected) {
+    mp.sendEvent({ type: "chat", text: txt });
+    showToast(`You: ${txt}`, 2.4);
+  } else {
+    showToast(`You: ${txt}`, 2.0);
+    setTimeout(() => {
+      const reply = AI_REPLIES[Math.floor(Math.random() * AI_REPLIES.length)];
+      showPartnerBubble(reply, 4.5);
+      sound.playHeartChime();
+    }, 650);
+  }
+}
+
+function teleportToPartner() {
+  const sideX = Math.cos(partner.rotation.y) * 2.2;
+  const sideZ = -Math.sin(partner.rotation.y) * 2.2;
+  player.position.x = partner.position.x + sideX;
+  player.position.z = partner.position.z + sideZ;
+  player.position.y = Math.max(WATER_LEVEL + 0.5, getTerrainHeight(player.position.x, player.position.z));
+  vy = 0;
+  spawnHeartBurst(player.position.x, player.position.y, player.position.z);
+  sound.playHeartChime();
+  showToast(`♥ Teleported beside ${partnerName}!`, 2.2);
+}
+
+function snapCouplePostcard() {
+  // Force one crisp render then download PNG postcard!
+  if (composer && qualityMode === "High") composer.render();
+  else renderer.render(scene, camera);
+  try {
+    const url = renderer.domElement.toDataURL("image/png");
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = `solaris-wilds-${playerName}-${partnerName}.png`.toLowerCase().replace(/\s+/g, "-");
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    showToast("📸 Couple postcard saved!", 2.4);
+  } catch {
+    showToast("Screenshot blocked by browser security.", 2.4);
+  }
+}
 
 // --- 2-Player Online Co-op Manager (PeerJS WebRTC) ---
 const mp = new MultiplayerManager({
@@ -643,6 +714,12 @@ const mp = new MultiplayerManager({
       sound.playHeartChime();
       spawnHeartBurst(partner.position.x, partner.position.y, partner.position.z);
       showToast(`♥ ${partnerName} sent you a heart!`, 2.2);
+    } else if (msg.type === "chat" && msg.text) {
+      sound.playHeartChime();
+      showPartnerBubble(msg.text, 5.0);
+    } else if (msg.type === "env") {
+      if (msg.light && msg.light !== currentLight) setLightPreset(msg.light, true);
+      if (typeof msg.rain === "boolean" && msg.rain !== isRaining) toggleRain(true);
     } else if (msg.type === "propose" && !proposalOpen) {
       triggerProposalScene(true);
     } else if (msg.type === "accept") {
@@ -780,18 +857,20 @@ function showToast(msg, duration = 2.8) {
   toastTimer = duration;
 }
 
-function setLightPreset(name) {
+function setLightPreset(name, fromRemote = false) {
   currentLight = name;
   refreshAtmosphere();
   document.querySelectorAll(".light-btn").forEach((b) => b.classList.toggle("active", b.dataset.light === name));
+  if (!fromRemote && mp.connected) mp.sendEvent({ type: "env", light: name, rain: isRaining });
 }
 
-function toggleRain() {
+function toggleRain(fromRemote = false) {
   isRaining = !isRaining;
   rainBtn.textContent = isRaining ? "🌧 Rain" : "☀ Clear";
   rainBtn.classList.toggle("active", isRaining);
   refreshAtmosphere();
   showToast(isRaining ? "🌧 Tropical rainstorm rolled in" : "☀ Skies clearing up");
+  if (!fromRemote && mp.connected) mp.sendEvent({ type: "env", light: currentLight, rain: isRaining });
 }
 
 function toggleSprint() {
@@ -819,7 +898,7 @@ function cycleQuality() {
 }
 
 document.querySelectorAll(".light-btn").forEach((btn) => btn.addEventListener("click", () => setLightPreset(btn.dataset.light)));
-rainBtn.addEventListener("click", toggleRain);
+rainBtn.addEventListener("click", () => toggleRain(false));
 qualityBtn.addEventListener("click", cycleQuality);
 camBtn.addEventListener("click", () => {
   firstPerson = !firstPerson;
@@ -846,6 +925,22 @@ genderMaleBtn.addEventListener("click", () => setGender("male"));
 genderFemaleBtn.addEventListener("click", () => setGender("female"));
 
 loveBtn.addEventListener("click", sendLoveEmote);
+tpPartnerBtn.addEventListener("click", teleportToPartner);
+photoBtn.addEventListener("click", snapCouplePostcard);
+chatToggleBtn.addEventListener("click", () => {
+  chatOpen = !chatOpen;
+  chatDrawer.classList.toggle("hidden", !chatOpen);
+  if (chatOpen) setTimeout(() => chatInput.focus(), 60);
+});
+chatSendBtn.addEventListener("click", () => sendChatMessage(chatInput.value));
+chatInput.addEventListener("keydown", (e) => {
+  e.stopPropagation();
+  if (e.key === "Enter") { sendChatMessage(chatInput.value); }
+  if (e.key === "Escape") { chatOpen = false; chatDrawer.classList.add("hidden"); }
+});
+document.querySelectorAll(".chat-chip").forEach((chip) => {
+  chip.addEventListener("click", () => sendChatMessage(chip.dataset.msg));
+});
 proposalYesBtn.addEventListener("click", acceptProposal);
 proposalHugBtn.addEventListener("click", acceptProposal);
 
@@ -880,6 +975,7 @@ replayBtn.addEventListener("click", () => {
 // --- Input Controls (Keyboard + Drag + Reliable Touch Toggle Buttons) ---
 const keys = {};
 window.addEventListener("keydown", (e) => {
+  if (document.activeElement === chatInput || document.activeElement === playerNameInput || document.activeElement === partnerNameInput || document.activeElement === roomCodeInput) return;
   keys[e.code] = true;
   if (!gameStarted) return;
   if (e.code === "KeyT") setLightPreset(PRESET_ORDER[(PRESET_ORDER.indexOf(currentLight) + 1) % PRESET_ORDER.length]);
@@ -888,6 +984,8 @@ window.addEventListener("keydown", (e) => {
   if (e.code === "KeyM") toggleMap();
   if (e.code === "KeyP") triggerRadarPulse();
   if (e.code === "KeyH") sendLoveEmote();
+  if (e.code === "KeyF") snapCouplePostcard();
+  if (e.code === "Enter") { e.preventDefault(); chatToggleBtn.click(); }
 });
 window.addEventListener("keyup", (e) => { keys[e.code] = false; });
 
@@ -1066,6 +1164,10 @@ function animate() {
   if (toastTimer > 0) {
     toastTimer -= dt;
     if (toastTimer <= 0) toastEl.classList.add("hidden");
+  }
+  if (bubbleTimer > 0) {
+    bubbleTimer -= dt;
+    if (bubbleTimer <= 0) partnerBubble.classList.add("hidden");
   }
 
   if (!gameStarted) {
@@ -1379,14 +1481,20 @@ function animate() {
     }
   }
 
-  // Screen-projected floating name tag above partner!
+  // Screen-projected floating name tag & speech bubble above partner!
   const tagWorld = new THREE.Vector3(partner.position.x, partner.position.y + 2.85, partner.position.z);
   tagWorld.project(camera);
   if (tagWorld.z < 1) {
+    const tx = (tagWorld.x * 0.5 + 0.5) * window.innerWidth;
+    const ty = (-tagWorld.y * 0.5 + 0.5) * window.innerHeight;
     partnerTag.classList.remove("hidden");
-    partnerTag.style.left = `${(tagWorld.x * 0.5 + 0.5) * window.innerWidth}px`;
-    partnerTag.style.top = `${(-tagWorld.y * 0.5 + 0.5) * window.innerHeight}px`;
+    partnerTag.style.left = `${tx}px`;
+    partnerTag.style.top = `${ty}px`;
     partnerTag.textContent = `♥ ${partnerName}`;
+    if (bubbleTimer > 0) {
+      partnerBubble.style.left = `${tx}px`;
+      partnerBubble.style.top = `${ty - 26}px`;
+    }
   } else {
     partnerTag.classList.add("hidden");
   }

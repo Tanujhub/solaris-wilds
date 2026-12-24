@@ -64,8 +64,17 @@ export class MultiplayerManager {
     this.roomCode = genRoomCode();
     this._notifyStatus(`Creating room ${this.roomCode}...`);
 
+    const peerOpts = {
+      config: {
+        iceServers: [
+          { urls: "stun:stun.l.google.com:19302" },
+          { urls: "stun:stun1.l.google.com:19302" },
+          { urls: "stun:global.stun.twilio.com:3478" },
+        ],
+      },
+    };
     try {
-      this.peer = new window.Peer(`${PEER_PREFIX}${this.roomCode}`);
+      this.peer = new window.Peer(`${PEER_PREFIX}${this.roomCode}`, peerOpts);
     } catch {
       this._notifyStatus("Could not initialize WebRTC.", true);
       return null;
@@ -110,8 +119,17 @@ export class MultiplayerManager {
     this.roomCode = code;
     this._notifyStatus(`Joining room ${code}...`);
 
+    const peerOpts = {
+      config: {
+        iceServers: [
+          { urls: "stun:stun.l.google.com:19302" },
+          { urls: "stun:stun1.l.google.com:19302" },
+          { urls: "stun:global.stun.twilio.com:3478" },
+        ],
+      },
+    };
     try {
-      this.peer = new window.Peer();
+      this.peer = new window.Peer(peerOpts);
     } catch {
       this._notifyStatus("Could not initialize WebRTC.", true);
       return false;
