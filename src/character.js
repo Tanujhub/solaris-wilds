@@ -1,107 +1,148 @@
-// Cute, expressive, stylized-realistic Boy & Girl character builder
-// with painted face details, blinking eyes, sculpted hair, detailed outfits,
-// lace/collar trim, brass buckles, feather hat / flower crown, and flowing scarf.
+// Realistic PUBG-inspired stylized athletic Boy & Girl characters built procedurally
+// with woven camo/fabric PBR + normal maps, tactical chest rigs, utility pouches,
+// knee/elbow pads, fingerless gloves, combat boots, aviators, backpacks, and blinking eyes.
 import * as THREE from "three";
 
-// Paint crisp high-res expressive anime/Pixar-inspired face highlights onto head skin texture
-function createFaceTexture(isFemale) {
+function makeCanvas(w = 256, h = 256) {
   const c = document.createElement("canvas");
-  c.width = 512;
-  c.height = 512;
-  const ctx = c.getContext("2d");
+  c.width = w;
+  c.height = h;
+  return { c, ctx: c.getContext("2d") };
+}
 
-  // Warm soft skin base with gentle cheek-to-chin tone gradient
-  const base = isFemale ? "#f4d0b6" : "#ecc19e";
-  const blush = isFemale ? "rgba(244, 128, 152, 0.42)" : "rgba(235, 138, 120, 0.25)";
+function heightToNormal(hc, strength = 2.0) {
+  const w = hc.width, h = hc.height;
+  const src = hc.getContext("2d").getImageData(0, 0, w, h).data;
+  const { c, ctx } = makeCanvas(w, h);
+  const out = ctx.createImageData(w, h);
+  const dst = out.data;
+  const s = (x, y) => src[((((y % h) + h) % h) * w + (((x % w) + w) % w)) * 4] / 255;
+  for (let y = 0; y < h; y++) {
+    for (let x = 0; x < w; x++) {
+      const dx = (s(x + 1, y - 1) + 2 * s(x + 1, y) + s(x + 1, y + 1) - (s(x - 1, y - 1) + 2 * s(x - 1, y) + s(x - 1, y + 1))) * strength;
+      const dy = (s(x - 1, y + 1) + 2 * s(x, y + 1) + s(x + 1, y + 1) - (s(x - 1, y - 1) + 2 * s(x, y - 1) + s(x + 1, y - 1))) * strength;
+      const inv = 1 / Math.hypot(dx, dy, 1);
+      const i = (y * w + x) * 4;
+      dst[i] = Math.floor((-dx * inv * 0.5 + 0.5) * 255);
+      dst[i + 1] = Math.floor((-dy * inv * 0.5 + 0.5) * 255);
+      dst[i + 2] = Math.floor((inv * 0.5 + 0.5) * 255);
+      dst[i + 3] = 255;
+    }
+  }
+  ctx.putImageData(out, 0, 0);
+  const t = new THREE.CanvasTexture(c);
+  t.wrapS = t.wrapT = THREE.RepeatWrapping;
+  t.repeat.set(2, 2);
+  t.colorSpace = THREE.NoColorSpace;
+  return t;
+}
+
+// Woven ripstop tactical fabric + optional subtle camo pattern
+function createFabricPBR(palette, useCamo = true) {
+  const { c, ctx } = makeCanvas(256, 256);
+  const { c: hc, ctx: hctx } = makeCanvas(256, 256);
+  ctx.fillStyle = palette[0];
+  ctx.fillRect(0, 0, 256, 256);
+  hctx.fillStyle = "#808080";
+  hctx.fillRect(0, 0, 256, 256);
+
+  if (useCamo) {
+    for (let i = 0; i < 42; i++) {
+      ctx.fillStyle = palette[1 + (i % (palette.length - 1))];
+      ctx.globalAlpha = 0.72;
+      ctx.beginPath();
+      const x = (i * 53) % 256, y = (i * 97) % 256;
+      ctx.ellipse(x, y, 22 + (i % 18), 12 + (i % 14), (i * 0.7) % Math.PI, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    ctx.globalAlpha = 1;
+  }
+
+  // Fine ripstop grid weave
+  for (let i = 0; i < 256; i += 8) {
+    ctx.fillStyle = "rgba(0,0,0,0.08)";
+    ctx.fillRect(i, 0, 1, 256);
+    ctx.fillRect(0, i, 256, 1);
+    hctx.fillStyle = "#a8a8a8";
+    hctx.fillRect(i, 0, 1.5, 256);
+    hctx.fillRect(0, i, 256, 1.5);
+  }
+  // Micro stitch lines
+  ctx.strokeStyle = "rgba(255,255,255,0.08)";
+  ctx.setLineDash([4, 4]);
+  ctx.strokeRect(12, 12, 232, 232);
+
+  const map = new THREE.CanvasTexture(c);
+  map.wrapS = map.wrapT = THREE.RepeatWrapping;
+  map.repeat.set(2, 2);
+  map.colorSpace = THREE.SRGBColorSpace;
+  return { map, normalMap: heightToNormal(hc, 2.2) };
+}
+
+// High-res realistic-cute face texture with shading, subtle blush, brows & confident smile
+function createFaceTexture(isFemale) {
+  const { c, ctx } = makeCanvas(512, 512);
+  const base = isFemale ? "#f0c8ab" : "#e3b592";
   ctx.fillStyle = base;
   ctx.fillRect(0, 0, 512, 512);
 
-  // SphereGeometry UVs map front (+Z) around u = 0.25 (x=128) or u = 0.5 depending on rotation;
-  // we rotate the head mesh so +Z aligns cleanly at center x = 256, y = 264.
-  const cx = 256;
-  const cy = 268;
+  const cx = 256, cy = 264;
+  // Subtle cheekbone / jaw contour shading
+  const jaw = ctx.createRadialGradient(cx, cy + 56, 18, cx, cy + 56, 95);
+  jaw.addColorStop(0, "rgba(180, 118, 86, 0.14)");
+  jaw.addColorStop(1, "rgba(180, 118, 86, 0)");
+  ctx.fillStyle = jaw;
+  ctx.fillRect(140, 220, 232, 180);
 
-  // Soft rosy blush on both cheeks
-  const drawBlush = (bx) => {
-    const g = ctx.createRadialGradient(bx, cy + 28, 2, bx, cy + 28, 38);
-    g.addColorStop(0, blush);
-    g.addColorStop(1, "rgba(244,128,152,0)");
+  // Soft natural cheek warmth
+  const blushCol = isFemale ? "rgba(235, 118, 138, 0.34)" : "rgba(218, 125, 102, 0.2)";
+  [cx - 50, cx + 50].forEach((bx) => {
+    const g = ctx.createRadialGradient(bx, cy + 24, 2, bx, cy + 24, 34);
+    g.addColorStop(0, blushCol);
+    g.addColorStop(1, "rgba(235,118,138,0)");
     ctx.fillStyle = g;
-    ctx.beginPath();
-    ctx.ellipse(bx, cy + 28, 38, 22, 0, 0, Math.PI * 2);
-    ctx.fill();
-  };
-  drawBlush(cx - 56);
-  drawBlush(cx + 56);
+    ctx.beginPath(); ctx.ellipse(bx, cy + 24, 34, 18, 0, 0, Math.PI * 2); ctx.fill();
+  });
 
-  // Cute tiny eyebrows
-  ctx.strokeStyle = "#3a251c";
-  ctx.lineWidth = isFemale ? 4.5 : 6.0;
+  // Sculpted natural eyebrows
+  ctx.strokeStyle = isFemale ? "#2d1a16" : "#221610";
+  ctx.lineWidth = isFemale ? 4.2 : 6.2;
   ctx.lineCap = "round";
   ctx.beginPath();
-  ctx.moveTo(cx - 66, cy - 28);
-  ctx.quadraticCurveTo(cx - 46, cy - 40, cx - 28, cy - 30);
+  ctx.moveTo(cx - 60, cy - 26); ctx.quadraticCurveTo(cx - 42, cy - 36, cx - 22, cy - 28);
+  ctx.moveTo(cx + 22, cy - 28); ctx.quadraticCurveTo(cx + 42, cy - 36, cx + 60, cy - 26);
   ctx.stroke();
 
+  // Confident warm smile
+  ctx.strokeStyle = isFemale ? "#a24e58" : "#80473a";
+  ctx.lineWidth = isFemale ? 4.2 : 3.8;
   ctx.beginPath();
-  ctx.moveTo(cx + 28, cy - 30);
-  ctx.quadraticCurveTo(cx + 46, cy - 40, cx + 66, cy - 28);
+  ctx.moveTo(cx - 17, cy + 44);
+  ctx.quadraticCurveTo(cx, cy + (isFemale ? 54 : 50), cx + 17, cy + 44);
   ctx.stroke();
 
-  // Sweet gentle smile
-  ctx.strokeStyle = isFemale ? "#a84e58" : "#8f4e3c";
-  ctx.lineWidth = 4.5;
-  ctx.beginPath();
-  ctx.moveTo(cx - 18, cy + 44);
-  ctx.quadraticCurveTo(cx, cy + 56, cx + 18, cy + 44);
-  ctx.stroke();
-
-  // Subtle nose highlight
-  ctx.fillStyle = "rgba(255, 240, 228, 0.45)";
-  ctx.beginPath();
-  ctx.ellipse(cx, cy + 16, 6, 9, 0, 0, Math.PI * 2);
-  ctx.fill();
-
-  const tex = new THREE.CanvasTexture(c);
-  tex.colorSpace = THREE.SRGBColorSpace;
-  return tex;
+  const map = new THREE.CanvasTexture(c);
+  map.colorSpace = THREE.SRGBColorSpace;
+  return map;
 }
 
-// Create glossy layered cute eye with iris ring + double sparkle catchlights
-function createEyeGroup(irisColor) {
+function createRealisticEye(irisHex) {
   const g = new THREE.Group();
   const sclera = new THREE.Mesh(
-    new THREE.SphereGeometry(0.056, 12, 12),
-    new THREE.MeshStandardMaterial({ color: 0xfbfbff, roughness: 0.12 })
+    new THREE.SphereGeometry(0.044, 12, 12),
+    new THREE.MeshStandardMaterial({ color: 0xf8f9fc, roughness: 0.14 })
   );
-  sclera.scale.set(0.95, 1.12, 0.55);
-
+  sclera.scale.set(1.02, 0.96, 0.56);
   const iris = new THREE.Mesh(
-    new THREE.SphereGeometry(0.039, 10, 10),
-    new THREE.MeshStandardMaterial({ color: irisColor, roughness: 0.1, metalness: 0.15 })
+    new THREE.SphereGeometry(0.029, 10, 10),
+    new THREE.MeshStandardMaterial({ color: irisHex, roughness: 0.1, metalness: 0.18 })
   );
-  iris.scale.set(0.95, 1.08, 0.42);
-  iris.position.set(0, -0.004, 0.02);
-
-  const pupil = new THREE.Mesh(
-    new THREE.SphereGeometry(0.022, 8, 8),
-    new THREE.MeshBasicMaterial({ color: 0x0e0f16 })
-  );
-  pupil.position.set(0, -0.004, 0.031);
-
-  const shine1 = new THREE.Mesh(
-    new THREE.SphereGeometry(0.013, 8, 8),
-    new THREE.MeshBasicMaterial({ color: 0xffffff })
-  );
-  shine1.position.set(-0.014, 0.017, 0.039);
-
-  const shine2 = new THREE.Mesh(
-    new THREE.SphereGeometry(0.007, 6, 6),
-    new THREE.MeshBasicMaterial({ color: 0xffffff })
-  );
-  shine2.position.set(0.014, -0.014, 0.038);
-
-  g.add(sclera, iris, pupil, shine1, shine2);
+  iris.scale.set(1.0, 1.0, 0.4); iris.position.set(0, 0, 0.017);
+  const pupil = new THREE.Mesh(new THREE.SphereGeometry(0.015, 8, 8), new THREE.MeshBasicMaterial({ color: 0x0b0d12 }));
+  pupil.position.set(0, 0, 0.025);
+  const glint = new THREE.Mesh(new THREE.SphereGeometry(0.0085, 6, 6), new THREE.MeshBasicMaterial({ color: 0xffffff }));
+  glint.position.set(-0.01, 0.011, 0.031);
+  g.add(sclera, iris, pupil, glint);
   return g;
 }
 
@@ -109,266 +150,267 @@ export function createCharacterMesh(gender = "male", isPartner = false) {
   const g = new THREE.Group();
   const isFemale = gender === "female";
 
-  const tunicColor = isFemale
-    ? (isPartner ? 0xd9487a : 0xb34b91)
-    : (isPartner ? 0x265d8c : 0x1e6b78);
-  const accentColor = isFemale ? 0xfff1f5 : 0xf4ece0;
-  const scarfColor = isFemale ? 0xff9ec2 : 0xf4a536;
-  const irisColor = isFemale ? 0x5c3724 : 0x294c5c;
-  const hairHex = isFemale ? 0x2c1816 : 0x261912;
+  // Realistic tactical fabric palettes (distinct cute-cool Boy vs Girl styling!)
+  const jacketPBR = isFemale
+    ? createFabricPBR(isPartner ? ["#6e2841", "#521d30", "#8a3c56", "#3d1624"] : ["#562e59", "#3d1f40", "#734275", "#2d1730"], true)
+    : createFabricPBR(isPartner ? ["#2c3f52", "#1e2c3a", "#3f586e", "#26333d"] : ["#3b4c39", "#283628", "#50644a", "#333d2e"], true);
 
-  const skinMat = new THREE.MeshStandardMaterial({ color: isFemale ? 0xf4d0b6 : 0xecc19e, roughness: 0.72 });
-  const faceMat = new THREE.MeshStandardMaterial({ map: createFaceTexture(isFemale), roughness: 0.68 });
-  const tunicMat = new THREE.MeshPhysicalMaterial({
-    color: tunicColor,
-    roughness: 0.68,
-    sheen: 0.85,
-    sheenRoughness: 0.48,
-    sheenColor: new THREE.Color(isFemale ? 0xffd1e5 : 0x99e0eb),
+  const pantsPBR = createFabricPBR(
+    isFemale ? ["#26242d", "#1c1a22", "#35323e"] : ["#2e2d28", "#201f1b", "#3d3b32"],
+    false
+  );
+  const armorMat = new THREE.MeshStandardMaterial({
+    color: isFemale ? 0x262228 : 0x222624,
+    roughness: 0.42,
+    metalness: 0.35,
   });
-  const trimMat = new THREE.MeshStandardMaterial({ color: accentColor, roughness: 0.82 });
-  const leatherMat = new THREE.MeshStandardMaterial({ color: isFemale ? 0x734038 : 0x613a20, roughness: 0.78 });
-  const brassMat = new THREE.MeshStandardMaterial({ color: 0xf6c957, roughness: 0.24, metalness: 0.88 });
-  const scarfMat = new THREE.MeshPhysicalMaterial({ color: scarfColor, roughness: 0.6, sheen: 0.6, side: THREE.DoubleSide });
-  const pantsMat = new THREE.MeshStandardMaterial({ color: isFemale ? 0x452d44 : 0x2d353e, roughness: 0.88 });
-  const bootMat = new THREE.MeshStandardMaterial({ color: isFemale ? 0x4c282a : 0x2b1b12, roughness: 0.72 });
-  const soleMat = new THREE.MeshStandardMaterial({ color: 0x1a1512, roughness: 0.95 });
-  const hairMat = new THREE.MeshStandardMaterial({ color: hairHex, roughness: 0.62, metalness: 0.08 });
-  const rollMat = new THREE.MeshStandardMaterial({ color: 0x567a42, roughness: 0.88 });
-  const lanternGlowMat = new THREE.MeshStandardMaterial({ color: 0xfff3b0, emissive: 0xffb703, emissiveIntensity: 2.1, roughness: 0.2 });
+  const pouchMat = new THREE.MeshStandardMaterial({
+    color: isFemale ? 0x4b2f35 : 0x453e2f,
+    roughness: 0.85,
+  });
+  const jacketMat = new THREE.MeshPhysicalMaterial({
+    map: jacketPBR.map,
+    normalMap: jacketPBR.normalMap,
+    normalScale: new THREE.Vector2(0.85, 0.85),
+    roughness: 0.82,
+    sheen: 0.45,
+    sheenRoughness: 0.65,
+  });
+  const pantsMat = new THREE.MeshStandardMaterial({
+    map: pantsPBR.map,
+    normalMap: pantsPBR.normalMap,
+    normalScale: new THREE.Vector2(0.75, 0.75),
+    roughness: 0.88,
+  });
+  const skinMat = new THREE.MeshStandardMaterial({ color: isFemale ? 0xf0c8ab : 0xe3b592, roughness: 0.72 });
+  const faceMat = new THREE.MeshStandardMaterial({ map: createFaceTexture(isFemale), roughness: 0.66 });
+  const leatherMat = new THREE.MeshStandardMaterial({ color: 0x3b261b, roughness: 0.68 });
+  const brassMat = new THREE.MeshStandardMaterial({ color: 0xe6b84c, roughness: 0.25, metalness: 0.88 });
+  const steelMat = new THREE.MeshStandardMaterial({ color: 0x8a929a, roughness: 0.3, metalness: 0.9 });
+  const bootMat = new THREE.MeshStandardMaterial({ color: 0x1e1916, roughness: 0.62 });
+  const soleMat = new THREE.MeshStandardMaterial({ color: 0x12100e, roughness: 0.95 });
+  const hairMat = new THREE.MeshStandardMaterial({ color: isFemale ? 0x281614 : 0x1f1510, roughness: 0.56, metalness: 0.12 });
+  const scarfMat = new THREE.MeshPhysicalMaterial({
+    color: isFemale ? 0xff7aa8 : 0xe89b38,
+    roughness: 0.72,
+    sheen: 0.55,
+    side: THREE.DoubleSide,
+  });
+  const lanternGlowMat = new THREE.MeshStandardMaterial({ color: 0xfff3b0, emissive: 0xffb703, emissiveIntensity: 2.0, roughness: 0.2 });
 
   const bodyPivot = new THREE.Group();
   g.add(bodyPivot);
 
-  // --- TORSO, NECK & LAYERED OUTFIT ---
-  const neck = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.13, 0.2, 12), skinMat);
-  neck.position.y = 1.69;
-  const torso = new THREE.Mesh(new THREE.CapsuleGeometry(isFemale ? 0.265 : 0.305, 0.48, 10, 16), tunicMat);
-  torso.position.y = 1.29;
-  torso.scale.set(isFemale ? 0.96 : 1.07, 1.0, 0.78);
-  torso.castShadow = true;
+  // --- ATHLETIC REALISTIC TORSO & TACTICAL CHEST RIG ---
+  const neck = new THREE.Mesh(new THREE.CylinderGeometry(0.082, 0.1, 0.19, 12), skinMat);
+  neck.position.y = 1.76;
 
-  // Collar / Cream Lapel Trim
-  const collar = new THREE.Mesh(new THREE.TorusGeometry(isFemale ? 0.2 : 0.23, 0.055, 8, 18), trimMat);
-  collar.rotation.x = Math.PI / 2;
-  collar.position.set(0, 1.59, 0.02);
+  // Tapered chest + athletic waist
+  const upperTorso = new THREE.Mesh(new THREE.CapsuleGeometry(isFemale ? 0.21 : 0.25, 0.28, 10, 16), jacketMat);
+  upperTorso.position.y = 1.48;
+  upperTorso.scale.set(isFemale ? 1.04 : 1.18, 1.0, 0.74);
+  upperTorso.castShadow = true;
 
-  // Skirt / Layered Coat Hem with Cream Border Trim
-  const hem = new THREE.Mesh(
-    new THREE.CylinderGeometry(isFemale ? 0.27 : 0.33, isFemale ? 0.56 : 0.43, isFemale ? 0.5 : 0.34, 18),
-    tunicMat
-  );
-  hem.position.y = isFemale ? 0.81 : 0.86;
-  hem.castShadow = true;
+  const abdomen = new THREE.Mesh(new THREE.CylinderGeometry(isFemale ? 0.19 : 0.24, isFemale ? 0.17 : 0.21, 0.28, 14), jacketMat);
+  abdomen.position.y = 1.22;
+  abdomen.scale.set(1.04, 1.0, 0.76);
 
-  const hemTrim = new THREE.Mesh(
-    new THREE.TorusGeometry(isFemale ? 0.545 : 0.42, 0.032, 8, 22),
-    trimMat
-  );
-  hemTrim.rotation.x = Math.PI / 2;
-  hemTrim.position.y = isFemale ? 0.57 : 0.7;
+  const pelvis = new THREE.Mesh(new THREE.CylinderGeometry(isFemale ? 0.195 : 0.215, isFemale ? 0.245 : 0.23, 0.22, 14), pantsMat);
+  pelvis.position.y = 1.0;
+  pelvis.scale.set(1.05, 1.0, 0.8);
 
-  // Stitched Waist Belt + Brass Buckle + Heart/Compass Pendant
-  const belt = new THREE.Mesh(new THREE.TorusGeometry(isFemale ? 0.275 : 0.32, 0.052, 8, 20), leatherMat);
-  belt.rotation.x = Math.PI / 2;
-  belt.position.y = 0.99;
+  // Armored Tactical Vest (Level-2 Rig!)
+  const vest = new THREE.Mesh(new THREE.BoxGeometry(isFemale ? 0.42 : 0.5, 0.42, isFemale ? 0.34 : 0.37), armorMat);
+  vest.position.y = 1.44;
+  vest.castShadow = true;
 
-  const buckle = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.1, 0.06), brassMat);
-  buckle.position.set(0, 0.99, 0.29);
-
-  // Cute waist sash bow on the girl's dress back
-  if (isFemale) {
-    const bowGeo = new THREE.SphereGeometry(0.08, 8, 8);
-    const bowL = new THREE.Mesh(bowGeo, scarfMat);
-    bowL.position.set(-0.085, 0.98, -0.32); bowL.scale.set(1.3, 0.75, 0.5);
-    const bowR = bowL.clone(); bowR.position.x = 0.085;
-    bodyPivot.add(bowL, bowR);
+  // Front Utility Pouches (3 stitched pouches across chest!)
+  for (let i = -1; i <= 1; i++) {
+    const pouch = new THREE.Mesh(new THREE.BoxGeometry(0.115, 0.16, 0.085), pouchMat);
+    pouch.position.set(i * (isFemale ? 0.13 : 0.15), 1.32, isFemale ? 0.195 : 0.215);
+    const flap = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.04, 0.09), armorMat);
+    flap.position.set(i * (isFemale ? 0.13 : 0.15), 1.39, isFemale ? 0.198 : 0.218);
+    bodyPivot.add(pouch, flap);
   }
 
-  // Golden cross-body strap on boy
-  if (!isFemale) {
-    const strap = new THREE.Mesh(new THREE.TorusGeometry(0.35, 0.028, 6, 18), leatherMat);
-    strap.position.set(0, 1.32, 0);
-    strap.rotation.set(0.25, 0.35, 0.75);
-    bodyPivot.add(strap);
-  }
+  // Radio pack + antenna on left shoulder
+  const radio = new THREE.Mesh(new THREE.BoxGeometry(0.085, 0.15, 0.065), armorMat);
+  radio.position.set(-0.2, 1.61, 0.15);
+  const antenna = new THREE.Mesh(new THREE.CylinderGeometry(0.009, 0.009, 0.26, 6), steelMat);
+  antenna.position.set(-0.22, 1.78, 0.15);
 
-  // Glowing waist lantern charm!
-  const waistLantern = new THREE.Mesh(new THREE.CylinderGeometry(0.072, 0.062, 0.16, 8), lanternGlowMat);
-  waistLantern.position.set(isFemale ? 0.34 : 0.35, 0.87, 0.14);
+  // Tactical Utility Belt + Brass Buckle + Canteen + Glowing Waist Lantern
+  const belt = new THREE.Mesh(new THREE.TorusGeometry(isFemale ? 0.21 : 0.235, 0.045, 8, 20), leatherMat);
+  belt.rotation.x = Math.PI / 2; belt.position.y = 1.09; belt.scale.set(1.06, 0.84, 1.0);
+  const buckle = new THREE.Mesh(new THREE.BoxGeometry(0.095, 0.08, 0.05), brassMat);
+  buckle.position.set(0, 1.09, isFemale ? 0.2 : 0.225);
+  const canteen = new THREE.Mesh(new THREE.CylinderGeometry(0.065, 0.065, 0.13, 10), pouchMat);
+  canteen.position.set(-0.26, 1.02, -0.02);
+  const waistLantern = new THREE.Mesh(new THREE.CylinderGeometry(0.058, 0.05, 0.14, 8), lanternGlowMat);
+  waistLantern.position.set(0.26, 1.0, 0.08);
   const playerLight = new THREE.PointLight(isPartner ? 0xffa8d0 : 0xffcf70, 0.0, 13, 1.6);
-  playerLight.position.set(0.36, 0.95, 0.2);
+  playerLight.position.set(0.3, 1.05, 0.15);
 
-  bodyPivot.add(neck, torso, collar, hem, hemTrim, belt, buckle, waistLantern, playerLight);
+  bodyPivot.add(neck, upperTorso, abdomen, pelvis, vest, radio, antenna, belt, buckle, canteen, waistLantern, playerLight);
 
-  // --- CUTE EXPRESSIVE HEAD, EARS, BLINKING EYES & SCULPTED HAIR ---
+  // --- REALISTIC PROPORTIONED HEAD, BLINKING EYES, HAIR & SUNGLASSES ---
   const headGroup = new THREE.Group();
-  headGroup.position.y = 2.0;
+  headGroup.position.y = 2.04;
 
-  const head = new THREE.Mesh(new THREE.SphereGeometry(0.305, 22, 18), faceMat);
-  head.rotation.y = -Math.PI / 2; // align painted blush/smile/brows straight forward (+Z)
-  head.scale.set(1.03, 0.98, 0.99);
+  const head = new THREE.Mesh(new THREE.SphereGeometry(0.225, 22, 18), faceMat);
+  head.rotation.y = -Math.PI / 2;
+  head.scale.set(0.95, 1.05, 0.96);
   head.castShadow = true;
 
-  // Cute tiny ears
-  const earGeo = new THREE.SphereGeometry(0.062, 10, 10);
-  const earL = new THREE.Mesh(earGeo, skinMat);
-  earL.position.set(-0.3, -0.02, -0.02); earL.scale.set(0.55, 0.95, 0.65);
-  const earR = earL.clone(); earR.position.x = 0.3;
+  const earGeo = new THREE.SphereGeometry(0.042, 8, 8);
+  const earL = new THREE.Mesh(earGeo, skinMat); earL.position.set(-0.215, -0.01, -0.01); earL.scale.set(0.5, 1.0, 0.65);
+  const earR = earL.clone(); earR.position.x = 0.215;
 
-  // Tiny sculpted button nose
-  const nose = new THREE.Mesh(new THREE.SphereGeometry(0.032, 8, 8), skinMat);
-  nose.position.set(0, -0.02, 0.295);
+  const nose = new THREE.Mesh(new THREE.ConeGeometry(0.025, 0.06, 6), skinMat);
+  nose.rotation.x = Math.PI / 2; nose.position.set(0, -0.015, 0.222);
 
-  // Glossy double-sparkle eyes (grouped so they blink smoothly!)
-  const eyeL = createEyeGroup(irisColor);
-  eyeL.position.set(-0.115, 0.015, 0.268);
-  eyeL.rotation.y = -0.22;
-  const eyeR = createEyeGroup(irisColor);
-  eyeR.position.set(0.115, 0.015, 0.268);
-  eyeR.rotation.y = 0.22;
+  const eyeL = createRealisticEye(isFemale ? 0x5c3724 : 0x2b5061);
+  eyeL.position.set(-0.082, 0.02, 0.198); eyeL.rotation.y = -0.22;
+  const eyeR = createRealisticEye(isFemale ? 0x5c3724 : 0x2b5061);
+  eyeR.position.set(0.082, 0.02, 0.198); eyeR.rotation.y = 0.22;
 
   headGroup.add(head, earL, earR, nose, eyeL, eyeR);
 
+  // Sleek Aviator Sunglasses resting stylishly on forehead / crown!
+  const makeAviator = (yOff, zOff, tiltX) => {
+    const sg = new THREE.Group();
+    const lensMat = new THREE.MeshPhysicalMaterial({ color: 0x111820, roughness: 0.08, metalness: 0.85, clearcoat: 1.0 });
+    const l1 = new THREE.Mesh(new THREE.SphereGeometry(0.056, 12, 10), lensMat);
+    l1.position.set(-0.072, 0, 0); l1.scale.set(1.1, 0.82, 0.28);
+    const l2 = l1.clone(); l2.position.x = 0.072;
+    const bridge = new THREE.Mesh(new THREE.BoxGeometry(0.04, 0.012, 0.016), brassMat);
+    bridge.position.y = 0.016;
+    sg.add(l1, l2, bridge);
+    sg.position.set(0, yOff, zOff);
+    sg.rotation.x = tiltX;
+    return sg;
+  };
+
   let ponytailPivot = null;
   if (isFemale) {
-    // Full sculpted rounded hair cap + soft side bangs + swaying ponytail + flower crown!
-    const topHair = new THREE.Mesh(new THREE.SphereGeometry(0.322, 18, 14, 0, Math.PI * 2, 0, Math.PI * 0.64), hairMat);
-    topHair.position.set(0, 0.03, -0.025);
-    headGroup.add(topHair);
+    // Sleek layered hair + framed bangs + flowing ponytail + tactical headband/sunglasses
+    const hairCap = new THREE.Mesh(new THREE.SphereGeometry(0.24, 18, 14, 0, Math.PI * 2, 0, Math.PI * 0.62), hairMat);
+    hairCap.position.set(0, 0.03, -0.02);
+    const bangL = new THREE.Mesh(new THREE.SphereGeometry(0.098, 10, 8), hairMat);
+    bangL.position.set(-0.085, 0.13, 0.175); bangL.scale.set(1.25, 0.68, 0.52); bangL.rotation.z = 0.22;
+    const bangR = bangL.clone(); bangR.position.x = 0.085; bangR.rotation.z = -0.22;
+    const lockL = new THREE.Mesh(new THREE.CapsuleGeometry(0.055, 0.28, 6, 10), hairMat);
+    lockL.position.set(-0.2, -0.05, 0.06); lockL.rotation.z = -0.14;
+    const lockR = lockL.clone(); lockR.position.x = 0.2; lockR.rotation.z = 0.14;
 
-    // Cute soft side framing hair locks
-    const sideLockGeo = new THREE.CapsuleGeometry(0.075, 0.36, 6, 10);
-    const lockL = new THREE.Mesh(sideLockGeo, hairMat);
-    lockL.position.set(-0.265, -0.08, 0.09); lockL.rotation.z = -0.14;
-    const lockR = lockL.clone(); lockR.position.x = 0.265; lockR.rotation.z = 0.14;
-    // Soft forehead bangs
-    const bangL = new THREE.Mesh(new THREE.SphereGeometry(0.125, 10, 8), hairMat);
-    bangL.position.set(-0.12, 0.17, 0.235); bangL.scale.set(1.2, 0.72, 0.55); bangL.rotation.z = 0.22;
-    const bangR = bangL.clone(); bangR.position.x = 0.12; bangR.rotation.z = -0.22;
-    headGroup.add(lockL, lockR, bangL, bangR);
+    const band = new THREE.Mesh(new THREE.TorusGeometry(0.222, 0.024, 6, 18), scarfMat);
+    band.rotation.x = Math.PI / 2 - 0.22; band.position.set(0, 0.125, 0.0);
 
-    // Animated flowing ponytail!
     ponytailPivot = new THREE.Group();
-    ponytailPivot.position.set(0, -0.05, -0.29);
-    const pony = new THREE.Mesh(new THREE.CapsuleGeometry(0.16, 0.42, 8, 12), hairMat);
-    pony.position.set(0, -0.2, -0.05); pony.scale.set(1.05, 1.0, 0.72);
-    const ribbon = new THREE.Mesh(new THREE.TorusGeometry(0.13, 0.032, 6, 14), scarfMat);
-    ribbon.rotation.x = Math.PI / 2; ribbon.position.set(0, 0.02, -0.02);
-    ponytailPivot.add(pony, ribbon);
-    headGroup.add(ponytailPivot);
+    ponytailPivot.position.set(0, -0.03, -0.23);
+    const pony = new THREE.Mesh(new THREE.CapsuleGeometry(0.115, 0.42, 8, 12), hairMat);
+    pony.position.set(0, -0.2, -0.04); pony.scale.set(1.05, 1.0, 0.72);
+    const tie = new THREE.Mesh(new THREE.TorusGeometry(0.095, 0.024, 6, 14), scarfMat);
+    tie.rotation.x = Math.PI / 2; tie.position.set(0, 0.02, -0.02);
+    ponytailPivot.add(pony, tie);
 
-    // Detailed Botanical Flower Crown
-    const crown = new THREE.Mesh(new THREE.TorusGeometry(0.285, 0.032, 6, 18), new THREE.MeshStandardMaterial({ color: 0x4e8c3a, roughness: 0.8 }));
-    crown.rotation.x = Math.PI / 2 - 0.16; crown.position.set(0, 0.19, 0.0);
-    const flCols = [0xff7eb3, 0xfff2cc, 0xff9f68, 0xff6b9d, 0xc7a2ff];
-    for (let i = 0; i < 5; i++) {
-      const a = -0.92 + i * 0.46;
-      const fl = new THREE.Mesh(
-        new THREE.SphereGeometry(0.058, 8, 8),
-        new THREE.MeshStandardMaterial({ color: flCols[i], emissive: flCols[i], emissiveIntensity: 0.25 })
-      );
-      fl.position.set(Math.sin(a) * 0.29, 0.21, Math.cos(a) * 0.28);
-      headGroup.add(fl);
-    }
-    headGroup.add(crown);
+    headGroup.add(hairCap, bangL, bangR, lockL, lockR, band, ponytailPivot, makeAviator(0.135, 0.195, -0.35));
   } else {
-    // Stylish layered boy hair + swept bangs + explorer hat with feather charm!
-    const topHair = new THREE.Mesh(new THREE.SphereGeometry(0.318, 16, 12, 0, Math.PI * 2, 0, Math.PI * 0.56), hairMat);
-    topHair.position.set(0, 0.03, -0.02);
-    const bang = new THREE.Mesh(new THREE.SphereGeometry(0.13, 10, 8), hairMat);
-    bang.position.set(-0.08, 0.16, 0.235); bang.scale.set(1.3, 0.65, 0.55); bang.rotation.z = 0.25;
-    const brim = new THREE.Mesh(new THREE.CylinderGeometry(0.46, 0.52, 0.048, 20), leatherMat);
-    brim.position.y = 0.22; brim.castShadow = true;
-    const hatBand = new THREE.Mesh(new THREE.CylinderGeometry(0.29, 0.305, 0.072, 18), brassMat);
-    hatBand.position.y = 0.28;
-    const hatTop = new THREE.Mesh(new THREE.CylinderGeometry(0.225, 0.295, 0.25, 18), leatherMat);
-    hatTop.position.y = 0.39;
-    // Cute golden-teal feather tucked into hat band!
-    const feather = new THREE.Mesh(
-      new THREE.ConeGeometry(0.048, 0.28, 6),
-      new THREE.MeshStandardMaterial({ color: 0x4fd1c5, roughness: 0.55 })
-    );
-    feather.position.set(0.28, 0.36, -0.04);
-    feather.rotation.z = -0.45;
-    headGroup.add(topHair, bang, brim, hatBand, hatTop, feather);
+    // Realistic spiky layered boy hair + tactical headset-style cap/band + aviators on forehead!
+    const hairCap = new THREE.Mesh(new THREE.SphereGeometry(0.236, 18, 14, 0, Math.PI * 2, 0, Math.PI * 0.56), hairMat);
+    hairCap.position.set(0, 0.03, -0.015);
+    for (let i = -2; i <= 2; i++) {
+      const tuft = new THREE.Mesh(new THREE.ConeGeometry(0.055, 0.13, 6), hairMat);
+      tuft.position.set(i * 0.068, 0.19, 0.145);
+      tuft.rotation.set(0.75, 0, -i * 0.22);
+      headGroup.add(tuft);
+    }
+    const earPiece = new THREE.Mesh(new THREE.CylinderGeometry(0.042, 0.042, 0.035, 10), armorMat);
+    earPiece.rotation.z = Math.PI / 2; earPiece.position.set(-0.225, -0.01, -0.01);
+    const mic = new THREE.Mesh(new THREE.CylinderGeometry(0.008, 0.008, 0.14, 6), steelMat);
+    mic.rotation.z = 1.2; mic.position.set(-0.18, -0.06, 0.09);
+
+    headGroup.add(hairCap, earPiece, mic, makeAviator(0.14, 0.195, -0.38));
   }
   bodyPivot.add(headGroup);
 
-  // --- NECK SCARF + FLOWING CLOTH TAIL ---
-  const scarfRing = new THREE.Mesh(new THREE.TorusGeometry(0.235, 0.068, 8, 20), scarfMat);
-  scarfRing.rotation.x = Math.PI / 2; scarfRing.position.y = 1.67;
-  const scarfTailGeo = new THREE.PlaneGeometry(0.25, 0.96, 2, 6);
-  scarfTailGeo.translate(0, -0.48, 0);
+  // --- TACTICAL SHEMAGH / SCARF ---
+  const scarfRing = new THREE.Mesh(new THREE.TorusGeometry(0.185, 0.052, 8, 20), scarfMat);
+  scarfRing.rotation.x = Math.PI / 2; scarfRing.position.y = 1.72;
+  const scarfTailGeo = new THREE.PlaneGeometry(0.21, 0.88, 2, 6);
+  scarfTailGeo.translate(0, -0.44, 0);
   const scarfTail = new THREE.Mesh(scarfTailGeo, scarfMat);
-  scarfTail.position.set(0.08, 1.66, -0.22);
-  scarfTail.rotation.x = 0.36;
+  scarfTail.position.set(0.07, 1.7, -0.2); scarfTail.rotation.x = 0.34;
   bodyPivot.add(scarfRing, scarfTail);
 
-  // --- DETAILED BACKPACK / SATCHEL ---
-  const pack = new THREE.Mesh(
-    new THREE.BoxGeometry(isFemale ? 0.34 : 0.46, isFemale ? 0.38 : 0.52, 0.24),
-    leatherMat
-  );
-  pack.position.set(0, 1.32, isFemale ? -0.34 : -0.33);
-  pack.castShadow = true;
-  const packFlap = new THREE.Mesh(
-    new THREE.BoxGeometry(isFemale ? 0.36 : 0.48, 0.12, 0.26),
-    brassMat
-  );
-  packFlap.position.set(0, isFemale ? 1.49 : 1.56, isFemale ? -0.34 : -0.33);
-  bodyPivot.add(pack, packFlap);
-  if (!isFemale) {
-    const bedroll = new THREE.Mesh(new THREE.CylinderGeometry(0.105, 0.105, 0.52, 12), rollMat);
-    bedroll.rotation.z = Math.PI / 2;
-    bedroll.position.set(0, 1.67, -0.33);
-    bodyPivot.add(bedroll);
-  }
+  // --- LEVEL-2 TACTICAL BACKPACK + STRAPS ---
+  const packW = isFemale ? 0.31 : 0.39;
+  const packH = isFemale ? 0.4 : 0.48;
+  const pack = new THREE.Mesh(new THREE.BoxGeometry(packW, packH, 0.21), pouchMat);
+  pack.position.set(0, 1.43, -0.27); pack.castShadow = true;
+  const packTop = new THREE.Mesh(new THREE.BoxGeometry(packW + 0.02, 0.11, 0.225), armorMat);
+  packTop.position.set(0, 1.43 + packH * 0.4, -0.27);
+  const clasp = new THREE.Mesh(new THREE.BoxGeometry(0.07, 0.08, 0.04), brassMat);
+  clasp.position.set(0, 1.43 + packH * 0.36, -0.385);
+  const sidePocket = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.22, 0.14), armorMat);
+  sidePocket.position.set(packW * 0.52, 1.38, -0.27);
+  const sidePocket2 = sidePocket.clone(); sidePocket2.position.x = -packW * 0.52;
+  bodyPivot.add(pack, packTop, clasp, sidePocket, sidePocket2);
 
-  // --- GOLDEN PROPOSAL RING ---
+  // --- GOLDEN PROPOSAL RING (hidden until proposal!) ---
   const proposalRing = new THREE.Mesh(
     new THREE.TorusGeometry(0.14, 0.032, 8, 18),
     new THREE.MeshStandardMaterial({ color: 0xffe066, emissive: 0xffb703, emissiveIntensity: 2.3, metalness: 0.92, roughness: 0.08 })
   );
-  proposalRing.position.set(0.36, 1.34, 0.55);
+  proposalRing.position.set(0.32, 1.32, 0.48);
   proposalRing.visible = false;
   bodyPivot.add(proposalRing);
 
-  // --- ARMS WITH PUFFED SLEEVES, CUFFS & CUTE HANDS ---
+  // --- SCULPTED ARMS + ELBOW PADS + FINGERLESS GLOVES ---
   const makeArm = (side) => {
     const piv = new THREE.Group();
-    piv.position.set(side * (isFemale ? 0.34 : 0.4), 1.55, 0);
-    if (isFemale) {
-      const puff = new THREE.Mesh(new THREE.SphereGeometry(0.115, 10, 10), tunicMat);
-      puff.position.y = -0.02;
-      piv.add(puff);
-    }
-    const arm = new THREE.Mesh(new THREE.CapsuleGeometry(isFemale ? 0.072 : 0.09, 0.42, 6, 10), tunicMat);
-    arm.position.y = -0.27; arm.castShadow = true;
-    const cuff = new THREE.Mesh(new THREE.CylinderGeometry(isFemale ? 0.076 : 0.094, isFemale ? 0.072 : 0.09, 0.07, 10), trimMat);
-    cuff.position.y = -0.46;
-    const hand = new THREE.Mesh(new THREE.SphereGeometry(0.078, 10, 10), skinMat);
-    hand.position.y = -0.55;
-    piv.add(arm, cuff, hand);
+    piv.position.set(side * (isFemale ? 0.285 : 0.345), 1.61, 0);
+    const shoulderPad = new THREE.Mesh(new THREE.SphereGeometry(isFemale ? 0.088 : 0.105, 10, 10), jacketMat);
+    const upper = new THREE.Mesh(new THREE.CapsuleGeometry(isFemale ? 0.064 : 0.078, 0.22, 6, 10), jacketMat);
+    upper.position.y = -0.15; upper.castShadow = true;
+    const elbowPad = new THREE.Mesh(new THREE.SphereGeometry(isFemale ? 0.06 : 0.072, 8, 8), armorMat);
+    elbowPad.position.set(0, -0.31, -0.02);
+    const fore = new THREE.Mesh(new THREE.CapsuleGeometry(isFemale ? 0.056 : 0.068, 0.2, 6, 10), skinMat);
+    fore.position.y = -0.44;
+    const glove = new THREE.Mesh(new THREE.BoxGeometry(isFemale ? 0.095 : 0.11, 0.11, 0.095), armorMat);
+    glove.position.y = -0.59;
+    const fingers = new THREE.Mesh(new THREE.SphereGeometry(isFemale ? 0.052 : 0.06, 8, 8), skinMat);
+    fingers.position.set(0, -0.65, 0.01);
+    piv.add(shoulderPad, upper, elbowPad, fore, glove, fingers);
     return piv;
   };
   const armL = makeArm(-1);
   const armR = makeArm(1);
   bodyPivot.add(armL, armR);
 
-  // --- LEGS WITH LACED BOOTS & SOLES ---
+  // --- ATHLETIC LEGS + KNEE PADS + THIGH STRAP + COMBAT BOOTS ---
   const makeLeg = (side) => {
     const piv = new THREE.Group();
-    piv.position.set(side * 0.16, 0.82, 0);
-    const leg = new THREE.Mesh(new THREE.CapsuleGeometry(isFemale ? 0.092 : 0.11, 0.46, 6, 10), pantsMat);
-    leg.position.y = -0.32; leg.castShadow = true;
-    const bootTop = new THREE.Mesh(new THREE.CylinderGeometry(0.105, 0.11, 0.14, 10), bootMat);
-    bootTop.position.set(0, -0.58, 0.01);
-    const bootFoot = new THREE.Mesh(new THREE.BoxGeometry(0.19, 0.12, 0.28), bootMat);
-    bootFoot.position.set(0, -0.68, 0.06);
-    const sole = new THREE.Mesh(new THREE.BoxGeometry(0.2, 0.04, 0.3), soleMat);
-    sole.position.set(0, -0.75, 0.06);
-    piv.add(leg, bootTop, bootFoot, sole);
+    piv.position.set(side * (isFemale ? 0.13 : 0.145), 0.96, 0);
+    const thigh = new THREE.Mesh(new THREE.CapsuleGeometry(isFemale ? 0.09 : 0.102, 0.3, 8, 12), pantsMat);
+    thigh.position.y = -0.2; thigh.castShadow = true;
+    if (side === 1) {
+      // Tactical thigh holster strap
+      const strap = new THREE.Mesh(new THREE.TorusGeometry(isFemale ? 0.096 : 0.108, 0.018, 6, 14), leatherMat);
+      strap.rotation.x = Math.PI / 2; strap.position.y = -0.2;
+      piv.add(strap);
+    }
+    const knee = new THREE.Mesh(new THREE.BoxGeometry(0.11, 0.11, 0.075), armorMat);
+    knee.position.set(0, -0.42, 0.08);
+    const calf = new THREE.Mesh(new THREE.CapsuleGeometry(isFemale ? 0.074 : 0.084, 0.28, 8, 12), pantsMat);
+    calf.position.y = -0.6; calf.castShadow = true;
+    const bootTop = new THREE.Mesh(new THREE.CylinderGeometry(0.088, 0.092, 0.18, 12), bootMat);
+    bootTop.position.set(0, -0.78, 0.0);
+    const bootFoot = new THREE.Mesh(new THREE.BoxGeometry(0.155, 0.1, 0.26), bootMat);
+    bootFoot.position.set(0, -0.89, 0.06);
+    const sole = new THREE.Mesh(new THREE.BoxGeometry(0.168, 0.045, 0.28), soleMat);
+    sole.position.set(0, -0.945, 0.06);
+    piv.add(thigh, knee, calf, bootTop, bootFoot, sole);
     return piv;
   };
   const legL = makeLeg(-1);
@@ -394,13 +436,11 @@ export function createCharacterMesh(gender = "male", isPartner = false) {
   return g;
 }
 
-// Helper to animate blinking eyes & swaying ponytail each frame
 export function animateCharacterDetails(charGroup, elapsed, moving, sprinting) {
   const d = charGroup.userData;
   if (!d) return;
   const cycle = (elapsed + d.blinkOffset) % 3.8;
-  const blinking = cycle > 3.65;
-  const sy = blinking ? 0.14 : 1.0;
+  const sy = cycle > 3.65 ? 0.14 : 1.0;
   d.eyeL.scale.y = sy;
   d.eyeR.scale.y = sy;
   if (d.ponytailPivot) {
