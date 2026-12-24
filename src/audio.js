@@ -237,4 +237,43 @@ export class SoundEngine {
       osc.stop(now + i * 0.075 + 0.6);
     });
   }
+
+  playRomanticMelody() {
+    if (!this.enabled || !this.ctx) return;
+    // Warm gentle harp/piano love arpeggio (Fmaj7 -> G6 -> Cmaj9)
+    const seq = [349.23, 440.0, 523.25, 659.25, 587.33, 783.99, 659.25, 1046.5];
+    const now = this.ctx.currentTime;
+    seq.forEach((freq, i) => {
+      const osc = this.ctx.createOscillator();
+      const gain = this.ctx.createGain();
+      osc.type = "sine";
+      osc.frequency.setValueAtTime(freq, now + i * 0.17);
+      gain.gain.setValueAtTime(0.001, now + i * 0.17);
+      gain.gain.linearRampToValueAtTime(0.095, now + i * 0.17 + 0.04);
+      gain.gain.exponentialRampToValueAtTime(0.0005, now + i * 0.17 + 1.4);
+      osc.connect(gain);
+      gain.connect(this.ctx.destination);
+      osc.start(now + i * 0.17);
+      osc.stop(now + i * 0.17 + 1.5);
+    });
+  }
+
+  playHeartChime() {
+    if (!this.enabled || !this.ctx) return;
+    const notes = [659.25, 783.99, 987.77];
+    const now = this.ctx.currentTime;
+    notes.forEach((freq, i) => {
+      const osc = this.ctx.createOscillator();
+      const gain = this.ctx.createGain();
+      osc.type = "triangle";
+      osc.frequency.setValueAtTime(freq, now + i * 0.06);
+      gain.gain.setValueAtTime(0.001, now + i * 0.06);
+      gain.gain.linearRampToValueAtTime(0.075, now + i * 0.06 + 0.02);
+      gain.gain.exponentialRampToValueAtTime(0.001, now + i * 0.06 + 0.65);
+      osc.connect(gain);
+      gain.connect(this.ctx.destination);
+      osc.start(now + i * 0.06);
+      osc.stop(now + i * 0.06 + 0.7);
+    });
+  }
 }

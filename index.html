@@ -49,13 +49,29 @@
         fractal forests, and dynamic weather. Complete all <strong>3 Quest Stages</strong> and gather
         <strong>10 Solar Relics</strong> to re-ignite the Ancient Lighthouse.
       </p>
+      <div class="couple-setup">
+        <div class="gender-row">
+          <button type="button" id="gender-male" class="gender-btn active">♂ Boy</button>
+          <button type="button" id="gender-female" class="gender-btn">♀ Girl</button>
+        </div>
+        <div class="name-inputs">
+          <div class="input-group">
+            <label for="player-name">Your Name</label>
+            <input id="player-name" type="text" maxlength="18" placeholder="e.g. Aarav" value="" />
+          </div>
+          <div class="input-group">
+            <label for="partner-name" id="partner-label">Girlfriend's Name</label>
+            <input id="partner-name" type="text" maxlength="18" placeholder="e.g. Ananya" value="" />
+          </div>
+        </div>
+      </div>
       <div class="controls-grid">
         <div><span>WASD / Arrows</span> Move</div>
         <div><span>Mouse / Drag</span> Look</div>
         <div><span>Shift / RUN</span> Toggle Sprint</div>
         <div><span>Space</span> Jump / Swim</div>
-        <div><span>P / Pulse</span> Relic Radar</div>
-        <div><span>R</span> Rain / Clear</div>
+        <div><span>P / SCAN</span> Relic Radar</div>
+        <div><span>H / ♥</span> Heart / Hold Hands</div>
         <div><span>V</span> Camera View</div>
         <div><span>M</span> World Atlas</div>
       </div>
@@ -95,6 +111,7 @@
       <button id="rain-btn" class="icon-btn" title="Toggle Rain (R)">☀ Clear</button>
       <button id="quality-btn" class="icon-btn" title="Graphics Quality">High</button>
       <button id="cam-btn" class="icon-btn" title="Toggle Camera (V)">3rd Person</button>
+      <button id="love-btn" class="icon-btn love-pill hidden" title="Send Love / Hold Hands (H)">♥ Together</button>
       <button id="audio-btn" class="icon-btn" title="Toggle Sound">🔊</button>
     </div>
 
@@ -137,6 +154,25 @@
       </div>
     </div>
 
+    <!-- Projected 3D Floating Name Tag for Partner -->
+    <div id="partner-tag" class="partner-tag hidden"></div>
+
+    <!-- Romantic Proposal Modal -->
+    <div id="proposal-overlay" class="hidden">
+      <div class="proposal-card">
+        <div class="badge rose">♥ A SPECIAL MOMENT ♥</div>
+        <div class="ring-icon">💍</div>
+        <h2 id="proposal-title">Will You Be Mine Forever?</h2>
+        <p id="proposal-msg">
+          Across the entire ocean and mountain peaks, my heart always found its way back to you.
+        </p>
+        <div class="victory-actions">
+          <button id="proposal-yes-btn" class="rose-btn">YES! FOREVER ♥</button>
+          <button id="proposal-hug-btn" class="secondary-btn">Hug &amp; Walk Together</button>
+        </div>
+      </div>
+    </div>
+
     <div id="toast" class="toast hidden"></div>
 
     <!-- Victory Banner -->
@@ -160,6 +196,7 @@
         </div>
       </div>
       <div id="touch-actions">
+        <button id="touch-heart" class="touch-btn heart-btn" title="Heart / Hold Hands (H)">♥</button>
         <button id="touch-pulse" class="touch-btn mini" title="Relic Radar (P)">SCAN</button>
         <button id="touch-sprint" class="touch-btn" title="Toggle Sprint">RUN</button>
         <button id="touch-jump" class="touch-btn jump">JUMP</button>

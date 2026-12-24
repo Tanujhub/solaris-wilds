@@ -10,6 +10,7 @@ import {
   WATER_LEVEL,
   LANDMARKS,
   RIVER_PATH,
+  TEMPLE_POS,
   getTerrainHeight,
   getNearestLandmark,
 } from "./noise.js";
@@ -61,6 +62,19 @@ const replayBtn = document.getElementById("replay-btn");
 const touchSprintBtn = document.getElementById("touch-sprint");
 const touchJumpBtn = document.getElementById("touch-jump");
 const touchPulseBtn = document.getElementById("touch-pulse");
+const touchHeartBtn = document.getElementById("touch-heart");
+const genderMaleBtn = document.getElementById("gender-male");
+const genderFemaleBtn = document.getElementById("gender-female");
+const playerNameInput = document.getElementById("player-name");
+const partnerNameInput = document.getElementById("partner-name");
+const partnerLabel = document.getElementById("partner-label");
+const loveBtn = document.getElementById("love-btn");
+const partnerTag = document.getElementById("partner-tag");
+const proposalOverlay = document.getElementById("proposal-overlay");
+const proposalTitle = document.getElementById("proposal-title");
+const proposalMsg = document.getElementById("proposal-msg");
+const proposalYesBtn = document.getElementById("proposal-yes-btn");
+const proposalHugBtn = document.getElementById("proposal-hug-btn");
 
 const setProgress = (pct, msg) => {
   loaderFill.style.width = `${pct}%`;
@@ -155,82 +169,122 @@ function refreshAtmosphere() {
 }
 refreshAtmosphere();
 
-// --- Sleek Smooth Articulated Explorer Character ---
-function createPlayerMesh() {
+// --- Sleek Smooth Articulated Character (Supports Male & Female styling!) ---
+function createCharacterMesh(gender = "male", isPartner = false) {
   const g = new THREE.Group();
-  const tunicMat = new THREE.MeshPhysicalMaterial({ color: 0x1e6b78, roughness: 0.74, sheen: 0.7, sheenRoughness: 0.55, sheenColor: new THREE.Color(0x88dce8) });
-  const skinMat = new THREE.MeshStandardMaterial({ color: 0xe6bc98, roughness: 0.76 });
+  const isFemale = gender === "female";
+
+  const tunicColor = isFemale
+    ? (isPartner ? 0xd94b7d : 0xb54b8f)
+    : (isPartner ? 0x2b5f8f : 0x1e6b78);
+  const scarfColor = isFemale ? 0xf9a8d4 : 0xf0a030;
+  const tunicMat = new THREE.MeshPhysicalMaterial({
+    color: tunicColor,
+    roughness: 0.72,
+    sheen: 0.72,
+    sheenRoughness: 0.55,
+    sheenColor: new THREE.Color(isFemale ? 0xffc6e3 : 0x88dce8),
+  });
+  const skinMat = new THREE.MeshStandardMaterial({ color: isFemale ? 0xf0c7a8 : 0xe6bc98, roughness: 0.76 });
   const leatherMat = new THREE.MeshStandardMaterial({ color: 0x6b4226, roughness: 0.82 });
   const brassMat = new THREE.MeshStandardMaterial({ color: 0xf4c553, roughness: 0.28, metalness: 0.85 });
-  const scarfMat = new THREE.MeshStandardMaterial({ color: 0xf0a030, roughness: 0.65, side: THREE.DoubleSide });
-  const pantsMat = new THREE.MeshStandardMaterial({ color: 0x2e353d, roughness: 0.88 });
-  const bootMat = new THREE.MeshStandardMaterial({ color: 0x2b1c12, roughness: 0.9 });
-  const hairMat = new THREE.MeshStandardMaterial({ color: 0x241710, roughness: 0.92 });
+  const scarfMat = new THREE.MeshStandardMaterial({ color: scarfColor, roughness: 0.65, side: THREE.DoubleSide });
+  const pantsMat = new THREE.MeshStandardMaterial({ color: isFemale ? 0x452f46 : 0x2e353d, roughness: 0.88 });
+  const bootMat = new THREE.MeshStandardMaterial({ color: isFemale ? 0x4a292b : 0x2b1c12, roughness: 0.9 });
+  const hairMat = new THREE.MeshStandardMaterial({ color: isFemale ? 0x261614 : 0x241710, roughness: 0.92 });
   const rollMat = new THREE.MeshStandardMaterial({ color: 0x567a42, roughness: 0.9 });
   const lanternGlowMat = new THREE.MeshStandardMaterial({ color: 0xfff3b0, emissive: 0xffb703, emissiveIntensity: 2.0, roughness: 0.2 });
 
   const bodyPivot = new THREE.Group();
   g.add(bodyPivot);
 
-  // Smooth sculpted torso + flared tunic coat hem
-  const torso = new THREE.Mesh(new THREE.CapsuleGeometry(0.32, 0.52, 8, 14), tunicMat);
-  torso.position.y = 1.28; torso.scale.set(1.06, 1.0, 0.78); torso.castShadow = true;
-  const tunicHem = new THREE.Mesh(new THREE.CylinderGeometry(0.34, 0.44, 0.34, 14), tunicMat);
-  tunicHem.position.y = 0.86; tunicHem.castShadow = true;
-  const belt = new THREE.Mesh(new THREE.TorusGeometry(0.33, 0.055, 8, 18), leatherMat);
+  const torso = new THREE.Mesh(new THREE.CapsuleGeometry(isFemale ? 0.28 : 0.32, 0.52, 8, 14), tunicMat);
+  torso.position.y = 1.28; torso.scale.set(isFemale ? 0.98 : 1.06, 1.0, 0.78); torso.castShadow = true;
+  const tunicHem = new THREE.Mesh(new THREE.CylinderGeometry(isFemale ? 0.3 : 0.34, isFemale ? 0.54 : 0.44, isFemale ? 0.48 : 0.34, 14), tunicMat);
+  tunicHem.position.y = isFemale ? 0.82 : 0.86; tunicHem.castShadow = true;
+  const belt = new THREE.Mesh(new THREE.TorusGeometry(isFemale ? 0.29 : 0.33, 0.055, 8, 18), leatherMat);
   belt.rotation.x = Math.PI / 2; belt.position.y = 0.98;
-  const buckle = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.12, 0.06), brassMat);
-  buckle.position.set(0, 0.98, 0.31);
+  const buckle = new THREE.Mesh(new THREE.BoxGeometry(0.13, 0.11, 0.06), brassMat);
+  buckle.position.set(0, 0.98, 0.3);
 
-  // Glowing waist lantern charm!
-  const waistLantern = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.07, 0.18, 8), lanternGlowMat);
-  waistLantern.position.set(0.34, 0.88, 0.14);
-  const playerLight = new THREE.PointLight(0xffcf70, 0.0, 12, 1.6);
-  playerLight.position.set(0.36, 0.95, 0.2);
+  const waistLantern = new THREE.Mesh(new THREE.CylinderGeometry(0.075, 0.065, 0.17, 8), lanternGlowMat);
+  waistLantern.position.set(0.32, 0.88, 0.14);
+  const playerLight = new THREE.PointLight(isPartner ? 0xffa8d0 : 0xffcf70, 0.0, 12, 1.6);
+  playerLight.position.set(0.34, 0.95, 0.2);
 
-  // Expressive smooth head + hair + adventurer hat with golden band
   const head = new THREE.Mesh(new THREE.SphereGeometry(0.28, 16, 14), skinMat);
   head.position.y = 1.98; head.castShadow = true;
-  const hair = new THREE.Mesh(new THREE.SphereGeometry(0.29, 14, 12, 0, Math.PI * 2, 0, Math.PI * 0.58), hairMat);
-  hair.position.set(0, 2.0, -0.02);
   const eyeMat = new THREE.MeshBasicMaterial({ color: 0x101419 });
   const eyeL = new THREE.Mesh(new THREE.SphereGeometry(0.032, 8, 8), eyeMat);
   eyeL.position.set(-0.095, 1.99, 0.245);
   const eyeR = eyeL.clone(); eyeR.position.x = 0.095;
 
-  const brim = new THREE.Mesh(new THREE.CylinderGeometry(0.46, 0.52, 0.05, 18), leatherMat);
-  brim.position.y = 2.18; brim.castShadow = true;
-  const hatBand = new THREE.Mesh(new THREE.CylinderGeometry(0.285, 0.3, 0.07, 16), brassMat);
-  hatBand.position.y = 2.24;
-  const hatTop = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.29, 0.24, 16), leatherMat);
-  hatTop.position.y = 2.34;
+  bodyPivot.add(torso, tunicHem, belt, buckle, waistLantern, playerLight, head, eyeL, eyeR);
+
+  if (isFemale) {
+    // Flowing long hair + cute flower crown!
+    const topHair = new THREE.Mesh(new THREE.SphereGeometry(0.3, 14, 12, 0, Math.PI * 2, 0, Math.PI * 0.62), hairMat);
+    topHair.position.set(0, 2.0, -0.02);
+    const backHair = new THREE.Mesh(new THREE.CapsuleGeometry(0.23, 0.56, 6, 10), hairMat);
+    backHair.position.set(0, 1.72, -0.18); backHair.scale.set(1.05, 1.0, 0.58);
+    const crown = new THREE.Mesh(new THREE.TorusGeometry(0.27, 0.04, 6, 16), new THREE.MeshStandardMaterial({ color: 0x4e8c3a, roughness: 0.8 }));
+    crown.rotation.x = Math.PI / 2 - 0.14; crown.position.set(0, 2.16, 0.0);
+    const flowerMat = new THREE.MeshStandardMaterial({ color: 0xff85b3, emissive: 0x6b1035, emissiveIntensity: 0.45 });
+    for (let i = 0; i < 5; i++) {
+      const a = -0.9 + i * 0.45;
+      const fl = new THREE.Mesh(new THREE.SphereGeometry(0.055, 8, 8), flowerMat);
+      fl.position.set(Math.sin(a) * 0.27, 2.18, Math.cos(a) * 0.26);
+      bodyPivot.add(fl);
+    }
+    bodyPivot.add(topHair, backHair, crown);
+  } else {
+    const hair = new THREE.Mesh(new THREE.SphereGeometry(0.29, 14, 12, 0, Math.PI * 2, 0, Math.PI * 0.58), hairMat);
+    hair.position.set(0, 2.0, -0.02);
+    const brim = new THREE.Mesh(new THREE.CylinderGeometry(0.46, 0.52, 0.05, 18), leatherMat);
+    brim.position.y = 2.18; brim.castShadow = true;
+    const hatBand = new THREE.Mesh(new THREE.CylinderGeometry(0.285, 0.3, 0.07, 16), brassMat);
+    hatBand.position.y = 2.24;
+    const hatTop = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.29, 0.24, 16), leatherMat);
+    hatTop.position.y = 2.34;
+    bodyPivot.add(hair, brim, hatBand, hatTop);
+  }
 
   // Neck Scarf + Flowing Cloth Tail
-  const scarfRing = new THREE.Mesh(new THREE.TorusGeometry(0.25, 0.075, 8, 18), scarfMat);
+  const scarfRing = new THREE.Mesh(new THREE.TorusGeometry(0.25, 0.07, 8, 18), scarfMat);
   scarfRing.rotation.x = Math.PI / 2; scarfRing.position.y = 1.72;
-  const scarfTailGeo = new THREE.PlaneGeometry(0.28, 1.0, 2, 6);
-  scarfTailGeo.translate(0, -0.5, 0);
+  const scarfTailGeo = new THREE.PlaneGeometry(0.26, 0.96, 2, 6);
+  scarfTailGeo.translate(0, -0.48, 0);
   const scarfTail = new THREE.Mesh(scarfTailGeo, scarfMat);
   scarfTail.position.set(0.08, 1.7, -0.22);
   scarfTail.rotation.x = 0.35;
 
-  // Leather Backpack + Straps + Bedroll
-  const pack = new THREE.Mesh(new THREE.BoxGeometry(0.48, 0.54, 0.26), leatherMat);
-  pack.position.set(0, 1.32, -0.34); pack.castShadow = true;
-  const flap = new THREE.Mesh(new THREE.BoxGeometry(0.5, 0.14, 0.28), brassMat);
-  flap.position.set(0, 1.56, -0.34);
-  const bedroll = new THREE.Mesh(new THREE.CylinderGeometry(0.105, 0.105, 0.54, 10), rollMat);
-  bedroll.rotation.z = Math.PI / 2; bedroll.position.set(0, 1.66, -0.34);
+  // Leather Backpack + Bedroll (lighter satchel for female!)
+  const pack = new THREE.Mesh(new THREE.BoxGeometry(isFemale ? 0.36 : 0.48, isFemale ? 0.4 : 0.54, 0.24), leatherMat);
+  pack.position.set(0, 1.32, isFemale ? -0.36 : -0.34); pack.castShadow = true;
+  bodyPivot.add(scarfRing, scarfTail, pack);
+  if (!isFemale) {
+    const flap = new THREE.Mesh(new THREE.BoxGeometry(0.5, 0.14, 0.28), brassMat);
+    flap.position.set(0, 1.56, -0.34);
+    const bedroll = new THREE.Mesh(new THREE.CylinderGeometry(0.105, 0.105, 0.54, 10), rollMat);
+    bedroll.rotation.z = Math.PI / 2; bedroll.position.set(0, 1.66, -0.34);
+    bodyPivot.add(flap, bedroll);
+  }
 
-  bodyPivot.add(torso, tunicHem, belt, buckle, waistLantern, playerLight, head, hair, eyeL, eyeR, brim, hatBand, hatTop, scarfRing, scarfTail, pack, flap, bedroll);
+  // Golden Proposal Ring (visible when partner kneels!)
+  const proposalRing = new THREE.Mesh(
+    new THREE.TorusGeometry(0.14, 0.032, 8, 18),
+    new THREE.MeshStandardMaterial({ color: 0xffe066, emissive: 0xffb703, emissiveIntensity: 2.2, metalness: 0.9, roughness: 0.1 })
+  );
+  proposalRing.position.set(0.38, 1.35, 0.55);
+  proposalRing.visible = false;
+  bodyPivot.add(proposalRing);
 
-  // Smooth Tapered Capsule Arms
   const makeArm = (side) => {
     const piv = new THREE.Group();
-    piv.position.set(side * 0.41, 1.56, 0);
-    const arm = new THREE.Mesh(new THREE.CapsuleGeometry(0.095, 0.44, 6, 10), tunicMat);
+    piv.position.set(side * (isFemale ? 0.36 : 0.41), 1.56, 0);
+    const arm = new THREE.Mesh(new THREE.CapsuleGeometry(isFemale ? 0.08 : 0.095, 0.44, 6, 10), tunicMat);
     arm.position.y = -0.28; arm.castShadow = true;
-    const hand = new THREE.Mesh(new THREE.SphereGeometry(0.085, 10, 10), skinMat);
+    const hand = new THREE.Mesh(new THREE.SphereGeometry(0.08, 10, 10), skinMat);
     hand.position.y = -0.56;
     piv.add(arm, hand);
     return piv;
@@ -239,13 +293,12 @@ function createPlayerMesh() {
   const armR = makeArm(1);
   bodyPivot.add(armL, armR);
 
-  // Smooth Tapered Capsule Legs & Sculpted Boots
   const makeLeg = (side) => {
     const piv = new THREE.Group();
-    piv.position.set(side * 0.17, 0.82, 0);
-    const leg = new THREE.Mesh(new THREE.CapsuleGeometry(0.115, 0.48, 6, 10), pantsMat);
+    piv.position.set(side * 0.16, 0.82, 0);
+    const leg = new THREE.Mesh(new THREE.CapsuleGeometry(isFemale ? 0.098 : 0.115, 0.48, 6, 10), pantsMat);
     leg.position.y = -0.32; leg.castShadow = true;
-    const boot = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.16, 0.32), bootMat);
+    const boot = new THREE.Mesh(new THREE.BoxGeometry(0.2, 0.15, 0.3), bootMat);
     boot.position.set(0, -0.68, 0.05);
     piv.add(leg, boot);
     return piv;
@@ -254,14 +307,92 @@ function createPlayerMesh() {
   const legR = makeLeg(1);
   bodyPivot.add(legL, legR);
 
-  g.userData = { bodyPivot, legL, legR, armL, armR, scarfTail, playerLight, scarfBasePos: scarfTailGeo.attributes.position.array.slice() };
+  g.userData = { bodyPivot, legL, legR, armL, armR, scarfTail, playerLight, proposalRing, scarfBasePos: scarfTailGeo.attributes.position.array.slice() };
   return g;
 }
 
-const player = createPlayerMesh();
+let playerGender = "male";
+let playerName = "Aarav";
+let partnerName = "Ananya";
+let player = createCharacterMesh("male", false);
+let partner = createCharacterMesh("female", true);
 const spawnX = 0, spawnZ = 132;
 player.position.set(spawnX, Math.max(WATER_LEVEL + 0.5, getTerrainHeight(spawnX, spawnZ)), spawnZ);
-scene.add(player);
+// Partner waits at the romantic Temple Arch!
+const partnerHomeX = TEMPLE_POS.x + 2, partnerHomeZ = TEMPLE_POS.z + 2;
+partner.position.set(partnerHomeX, Math.max(WATER_LEVEL + 0.5, getTerrainHeight(partnerHomeX, partnerHomeZ)) + 1.35, partnerHomeZ);
+scene.add(player, partner);
+
+// Romantic Rose Petal / Heart Beacon at Temple Arch + Burst Particles!
+const heartTex = (() => {
+  const c = document.createElement("canvas");
+  c.width = 64; c.height = 64;
+  const ctx = c.getContext("2d");
+  ctx.fillStyle = "#ff6b9d";
+  ctx.beginPath();
+  ctx.moveTo(32, 54);
+  ctx.bezierCurveTo(6, 36, 4, 14, 20, 12);
+  ctx.bezierCurveTo(28, 11, 32, 19, 32, 22);
+  ctx.bezierCurveTo(32, 19, 36, 11, 44, 12);
+  ctx.bezierCurveTo(60, 14, 58, 36, 32, 54);
+  ctx.fill();
+  return new THREE.CanvasTexture(c);
+})();
+
+const heartBurstCount = 48;
+const heartBurstPos = new Float32Array(heartBurstCount * 3);
+const heartBurstVel = [];
+for (let i = 0; i < heartBurstCount; i++) heartBurstVel.push(new THREE.Vector3());
+const heartBurstGeo = new THREE.BufferGeometry();
+heartBurstGeo.setAttribute("position", new THREE.BufferAttribute(heartBurstPos, 3));
+const heartBurstMat = new THREE.PointsMaterial({ size: 1.45, map: heartTex, transparent: true, opacity: 0, depthWrite: false, blending: THREE.AdditiveBlending });
+scene.add(new THREE.Points(heartBurstGeo, heartBurstMat));
+let heartBurstLife = 0;
+
+function spawnHeartBurst(cx, cy, cz) {
+  const hp = heartBurstGeo.attributes.position.array;
+  for (let i = 0; i < heartBurstCount; i++) {
+    const a = Math.random() * Math.PI * 2;
+    const spd = 1.4 + Math.random() * 3.8;
+    hp[i * 3] = cx + (Math.random() - 0.5) * 1.4;
+    hp[i * 3 + 1] = cy + 1.2 + Math.random() * 0.8;
+    hp[i * 3 + 2] = cz + (Math.random() - 0.5) * 1.4;
+    heartBurstVel[i].set(Math.cos(a) * spd, 2.5 + Math.random() * 4.5, Math.sin(a) * spd);
+  }
+  heartBurstGeo.attributes.position.needsUpdate = true;
+  heartBurstLife = 1.0;
+}
+
+// Persistent romantic swirling petals around Temple Arch
+const petalCount = 44;
+const petalPos = new Float32Array(petalCount * 3);
+const petalSeeds = [];
+for (let i = 0; i < petalCount; i++) {
+  petalSeeds.push({ r: 3 + Math.random() * 9, a: Math.random() * Math.PI * 2, h: Math.random() * 8, sp: 0.4 + Math.random() * 0.5 });
+}
+const petalGeo = new THREE.BufferGeometry();
+petalGeo.setAttribute("position", new THREE.BufferAttribute(petalPos, 3));
+const petalPts = new THREE.Points(
+  petalGeo,
+  new THREE.PointsMaterial({ size: 0.85, map: heartTex, transparent: true, opacity: 0.78, depthWrite: false })
+);
+scene.add(petalPts);
+
+function rebuildCoupleCharacters() {
+  const oldPPos = player.position.clone();
+  const oldPRot = player.rotation.y;
+  const oldPartPos = partner.position.clone();
+  scene.remove(player, partner);
+
+  const partnerGender = playerGender === "male" ? "female" : "male";
+  player = createCharacterMesh(playerGender, false);
+  partner = createCharacterMesh(partnerGender, true);
+  player.position.copy(oldPPos);
+  player.rotation.y = oldPRot;
+  player.visible = !firstPerson;
+  partner.position.copy(oldPartPos);
+  scene.add(player, partner);
+}
 
 // --- Sonar Relic Radar Pulse Ring ---
 const radarRingGeo = new THREE.RingGeometry(0.8, 1.35, 36);
@@ -411,6 +542,16 @@ function renderMapOverlay(ctx, baseImg, sz, showLabels) {
     ctx.beginPath(); ctx.arc(mx, my, showLabels ? 4.2 : 3.2, 0, Math.PI * 2); ctx.fill();
   }
 
+  // Partner heart marker on map!
+  const [pmx, pmy] = toMap(partner.position.x, partner.position.z);
+  ctx.fillStyle = "#ff6b9d";
+  ctx.beginPath(); ctx.arc(pmx, pmy, (showLabels ? 6.5 : 4.2) * pulse, 0, Math.PI * 2); ctx.fill();
+  if (showLabels) {
+    ctx.font = "bold 11px Inter, sans-serif";
+    ctx.fillStyle = "#fbcfe8";
+    ctx.fillText(`♥ ${partnerName}`, pmx, pmy - 10);
+  }
+
   ctx.fillStyle = "rgba(255,255,255,0.9)";
   ctx.font = `bold ${showLabels ? 14 : 10}px sans-serif`;
   ctx.textAlign = "center";
@@ -448,6 +589,9 @@ let oxygen = 100;
 let sprintToggle = false;
 let swiftBootsUnlocked = false;
 let templeIgnited = false;
+let proposalTriggered = false;
+let partnerFollowing = false;
+let proposalOpen = false;
 let elapsed = 0;
 let fpsFrames = 0;
 let fpsAcc = 0;
@@ -465,6 +609,21 @@ function getNearestUncollectedRelic() {
 }
 
 function updateQuestUI() {
+  if (!proposalTriggered) {
+    const dx = partner.position.x - player.position.x;
+    const dz = partner.position.z - player.position.z;
+    const dist = Math.round(Math.hypot(dx, dz));
+    const worldAngle = Math.atan2(-dx, -dz);
+    const relDeg = ((worldAngle - camYaw) * 180) / Math.PI;
+    questStageEl.textContent = `♥ Meet ${partnerName} at Temple Arch`;
+    waypointArrow.style.opacity = "1";
+    waypointArrow.style.color = "#ff85b3";
+    waypointArrow.style.transform = `rotate(${-relDeg}deg)`;
+    waypointText.textContent = `${dist}m · Temple Arch`;
+    return;
+  }
+
+  waypointArrow.style.color = "#4fd1c5";
   if (collectedCount < 3) {
     questStageEl.textContent = `Stage 1 · Coastal Relics (${collectedCount}/3)`;
   } else if (collectedCount < 6) {
@@ -472,7 +631,7 @@ function updateQuestUI() {
   } else if (collectedCount < 10) {
     questStageEl.textContent = `Stage 3 · Restore Lighthouse (${collectedCount - 6}/4)`;
   } else {
-    questStageEl.textContent = "Quest Complete · Island Restored!";
+    questStageEl.textContent = `♥ Forever Together · Island Restored!`;
   }
 
   const nearest = getNearestUncollectedRelic();
@@ -484,12 +643,54 @@ function updateQuestUI() {
   const dx = nearest.userData.x - player.position.x;
   const dz = nearest.userData.z - player.position.z;
   const dist = Math.round(Math.hypot(dx, dz));
-  // Angle relative to camera forward (-sin(yaw), -cos(yaw))
   const worldAngle = Math.atan2(-dx, -dz);
   const relDeg = ((worldAngle - camYaw) * 180) / Math.PI;
   waypointArrow.style.opacity = "1";
   waypointArrow.style.transform = `rotate(${-relDeg}deg)`;
   waypointText.textContent = `${dist}m · ${nearest.userData.name}`;
+}
+
+function triggerProposalScene() {
+  proposalTriggered = true;
+  proposalOpen = true;
+  templeIgnited = true;
+  partner.userData.proposalRing.visible = true;
+  partner.lookAt(player.position.x, partner.position.y, player.position.z);
+  spawnHeartBurst(partner.position.x, partner.position.y, partner.position.z);
+  sound.playRomanticMelody();
+  proposalTitle.textContent = `${playerName}, Will You Be Mine?`;
+  const roleWord = playerGender === "male" ? "girlfriend" : "boyfriend";
+  proposalMsg.textContent = `${partnerName} kneels with a glowing golden ring beside the Temple Arch: "${playerName}, from across this whole ocean and mountain sky, my heart always found its way to you. Walk this world with me forever as my ${roleWord}?"`;
+  proposalOverlay.classList.remove("hidden");
+}
+
+function acceptProposal() {
+  proposalOpen = false;
+  partnerFollowing = true;
+  partner.userData.proposalRing.visible = false;
+  proposalOverlay.classList.add("hidden");
+  loveBtn.classList.remove("hidden");
+  spawnHeartBurst(player.position.x, player.position.y, player.position.z);
+  sound.playRomanticMelody();
+  showToast(`♥ ${playerName} & ${partnerName} are exploring together!`, 4.0);
+}
+
+function sendLoveEmote() {
+  sound.playHeartChime();
+  const midX = (player.position.x + partner.position.x) * 0.5;
+  const midY = (player.position.y + partner.position.y) * 0.5;
+  const midZ = (player.position.z + partner.position.z) * 0.5;
+  spawnHeartBurst(midX, midY, midZ);
+  if (partnerFollowing) {
+    // Gently pull partner right beside you to walk hand-in-hand!
+    const sideX = Math.cos(camYaw) * 1.35;
+    const sideZ = -Math.sin(camYaw) * 1.35;
+    partner.position.x = THREE.MathUtils.lerp(partner.position.x, player.position.x + sideX, 0.72);
+    partner.position.z = THREE.MathUtils.lerp(partner.position.z, player.position.z + sideZ, 0.72);
+    showToast(`♥ Holding hands with ${partnerName}!`, 2.0);
+  } else {
+    showToast(`♥ Sent a heart to ${partnerName} at Temple Arch!`, 2.2);
+  }
 }
 
 function showToast(msg, duration = 2.8) {
@@ -551,13 +752,35 @@ audioBtn.addEventListener("click", () => {
 minimapBox.addEventListener("click", toggleMap);
 closeMapBtn.addEventListener("click", toggleMap);
 
+// Gender selector + dynamic partner label on Title Screen
+const setGender = (g) => {
+  playerGender = g;
+  genderMaleBtn.classList.toggle("active", g === "male");
+  genderFemaleBtn.classList.toggle("active", g === "female");
+  partnerLabel.textContent = g === "male" ? "Girlfriend's Name" : "Boyfriend's Name";
+  playerNameInput.placeholder = g === "male" ? "e.g. Aarav" : "e.g. Ananya";
+  partnerNameInput.placeholder = g === "male" ? "e.g. Ananya" : "e.g. Aarav";
+};
+genderMaleBtn.addEventListener("click", () => setGender("male"));
+genderFemaleBtn.addEventListener("click", () => setGender("female"));
+
+loveBtn.addEventListener("click", sendLoveEmote);
+proposalYesBtn.addEventListener("click", acceptProposal);
+proposalHugBtn.addEventListener("click", acceptProposal);
+
 playBtn.addEventListener("click", () => {
   sound.init();
+  const defPlayer = playerGender === "male" ? "Aarav" : "Ananya";
+  const defPartner = playerGender === "male" ? "Ananya" : "Aarav";
+  playerName = (playerNameInput.value || "").trim() || defPlayer;
+  partnerName = (partnerNameInput.value || "").trim() || defPartner;
+  rebuildCoupleCharacters();
   gameStarted = true;
   startTimeMs = performance.now();
   titleOverlay.classList.add("hidden");
   hud.classList.remove("hidden");
-  showToast("Stage 1: Follow the compass arrow to find 10 Solar Relics!", 3.6);
+  partnerTag.classList.remove("hidden");
+  showToast(`♥ Follow the pink arrow to meet ${partnerName} at Temple Arch!`, 4.2);
 });
 
 keepExploringBtn.addEventListener("click", () => victoryOverlay.classList.add("hidden"));
@@ -583,6 +806,7 @@ window.addEventListener("keydown", (e) => {
   if (e.code === "KeyV") camBtn.click();
   if (e.code === "KeyM") toggleMap();
   if (e.code === "KeyP") triggerRadarPulse();
+  if (e.code === "KeyH") sendLoveEmote();
 });
 window.addEventListener("keyup", (e) => { keys[e.code] = false; });
 
@@ -637,6 +861,9 @@ touchSprintBtn.addEventListener("click", handleSprintTap);
 
 touchPulseBtn.addEventListener("touchstart", (e) => { e.preventDefault(); triggerRadarPulse(); }, { passive: false });
 touchPulseBtn.addEventListener("click", triggerRadarPulse);
+
+touchHeartBtn.addEventListener("touchstart", (e) => { e.preventDefault(); sendLoveEmote(); }, { passive: false });
+touchHeartBtn.addEventListener("click", sendLoveEmote);
 
 touchJumpBtn.addEventListener("touchstart", (e) => { e.preventDefault(); touchJump = true; }, { passive: false });
 touchJumpBtn.addEventListener("touchend", () => { touchJump = false; });
@@ -717,6 +944,30 @@ function animate() {
     }
   }
 
+  // Swirling romantic rose petals around Temple Arch
+  const pp = petalGeo.attributes.position.array;
+  for (let i = 0; i < petalCount; i++) {
+    const s = petalSeeds[i];
+    const a = s.a + elapsed * s.sp;
+    pp[i * 3] = TEMPLE_POS.x + Math.cos(a) * s.r;
+    pp[i * 3 + 1] = 16.5 + ((s.h - elapsed * 0.8) % 8 + 8) % 8;
+    pp[i * 3 + 2] = TEMPLE_POS.z + Math.sin(a) * s.r;
+  }
+  petalGeo.attributes.position.needsUpdate = true;
+
+  // Floating celebration heart burst
+  if (heartBurstLife > 0) {
+    heartBurstLife = Math.max(0, heartBurstLife - dt * 0.45);
+    const hp = heartBurstGeo.attributes.position.array;
+    for (let i = 0; i < heartBurstCount; i++) {
+      hp[i * 3] += heartBurstVel[i].x * dt;
+      hp[i * 3 + 1] += heartBurstVel[i].y * dt;
+      hp[i * 3 + 2] += heartBurstVel[i].z * dt;
+    }
+    heartBurstGeo.attributes.position.needsUpdate = true;
+    heartBurstMat.opacity = heartBurstLife;
+  }
+
   // Splash particles
   if (splashLife > 0) {
     splashLife = Math.max(0, splashLife - dt * 1.45);
@@ -748,7 +999,7 @@ function animate() {
 
   // Movement Input
   let moveF = 0, moveR = 0;
-  if (!mapOpen) {
+  if (!mapOpen && !proposalOpen) {
     if (keys["KeyW"] || keys["ArrowUp"]) moveF += 1;
     if (keys["KeyS"] || keys["ArrowDown"]) moveF -= 1;
     if (keys["KeyD"] || keys["ArrowRight"]) moveR += 1;
@@ -944,6 +1195,74 @@ function animate() {
         showToast(`◆ Relic Found: ${r.userData.name} (${collectedCount}/${worldProps.relics.length})`);
       }
     }
+  }
+
+  // --- Partner AI: Wait/Kneel Proposal at Temple Arch OR Walk & Swim Beside You! ---
+  const pd = partner.userData;
+  const distToPlayer = Math.hypot(player.position.x - partner.position.x, player.position.z - partner.position.z);
+  if (!proposalTriggered && distToPlayer < 7.8) {
+    triggerProposalScene();
+  }
+
+  if (partnerFollowing) {
+    // Side-by-side offset target near player
+    const sideX = Math.cos(player.rotation.y) * 2.15;
+    const sideZ = -Math.sin(player.rotation.y) * 2.15;
+    const tx = player.position.x + sideX;
+    const tz = player.position.z + sideZ;
+    const pdx = tx - partner.position.x;
+    const pdz = tz - partner.position.z;
+    const pDist = Math.hypot(pdx, pdz);
+    const pMoving = pDist > 0.45;
+    if (pMoving) {
+      const followSpd = Math.min(27, Math.max(8, pDist * 4.2));
+      partner.position.x += (pdx / pDist) * followSpd * dt;
+      partner.position.z += (pdz / pDist) * followSpd * dt;
+      const pRot = Math.atan2(pdx, pdz);
+      let dRot = pRot - partner.rotation.y;
+      while (dRot > Math.PI) dRot -= Math.PI * 2;
+      while (dRot < -Math.PI) dRot += Math.PI * 2;
+      partner.rotation.y += dRot * Math.min(1, dt * 9);
+    } else {
+      partner.lookAt(player.position.x, partner.position.y, player.position.z);
+    }
+    const pTerY = getTerrainHeight(partner.position.x, partner.position.z);
+    const pInWater = (WATER_LEVEL - pTerY) > 1.05;
+    const pTargetY = pInWater ? WATER_LEVEL - 1.15 : pTerY;
+    partner.position.y = THREE.MathUtils.lerp(partner.position.y, pTargetY, Math.min(1, dt * 10));
+    pd.playerLight.intensity = currentLight === "night" ? 2.6 : 0.0;
+    pd.bodyPivot.position.y = Math.sin(elapsed * 2.2) * 0.025;
+    if (pMoving) {
+      const sw = Math.sin(elapsed * (pDist > 4 ? 13 : 9)) * 0.58;
+      pd.legL.rotation.x = sw; pd.legR.rotation.x = -sw;
+      pd.armL.rotation.x = -sw * 0.8; pd.armR.rotation.x = sw * 0.8;
+    } else {
+      pd.legL.rotation.x *= 0.85; pd.legR.rotation.x *= 0.85;
+      pd.armL.rotation.x *= 0.85; pd.armR.rotation.x *= 0.85;
+    }
+  } else {
+    partner.lookAt(player.position.x, partner.position.y, player.position.z);
+    if (proposalOpen) {
+      // Gentle kneeling pose holding up the golden ring!
+      pd.bodyPivot.position.y = -0.45;
+      pd.armR.rotation.x = -1.25;
+    } else {
+      // Gentle beckoning wave while waiting
+      pd.bodyPivot.position.y = Math.sin(elapsed * 2.2) * 0.025;
+      pd.armR.rotation.z = -2.2 + Math.sin(elapsed * 5.0) * 0.28;
+    }
+  }
+
+  // Screen-projected floating name tag above partner!
+  const tagWorld = new THREE.Vector3(partner.position.x, partner.position.y + 2.85, partner.position.z);
+  tagWorld.project(camera);
+  if (tagWorld.z < 1) {
+    partnerTag.classList.remove("hidden");
+    partnerTag.style.left = `${(tagWorld.x * 0.5 + 0.5) * window.innerWidth}px`;
+    partnerTag.style.top = `${(-tagWorld.y * 0.5 + 0.5) * window.innerHeight}px`;
+    partnerTag.textContent = `♥ ${partnerName}`;
+  } else {
+    partnerTag.classList.add("hidden");
   }
 
   updateQuestUI();
