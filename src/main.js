@@ -22,6 +22,7 @@ import { SoundEngine } from "./audio.js";
 import { MultiplayerManager } from "./multiplayer.js";
 import { createCharacterMesh, animateCharacterDetails } from "./character.js";
 import { preloadGLBCharacters, instantiateGLBCharacter } from "./glbCharacter.js";
+import { createBiomeWorlds } from "./biomes.js";
 
 const canvas = document.getElementById("game-canvas");
 const loader = document.getElementById("loader");
@@ -88,6 +89,10 @@ const activeRoomCodeEl = document.getElementById("active-room-code");
 const copyCodeBtn = document.getElementById("copy-code-btn");
 const coopPill = document.getElementById("coop-pill");
 const chatToggleBtn = document.getElementById("chat-toggle-btn");
+const poseToggleBtn = document.getElementById("pose-toggle-btn");
+const poseDrawer = document.getElementById("pose-drawer");
+const worldToggleBtn = document.getElementById("world-toggle-btn");
+const worldDrawer = document.getElementById("world-drawer");
 const chatDrawer = document.getElementById("chat-drawer");
 const chatInput = document.getElementById("chat-input");
 const chatSendBtn = document.getElementById("chat-send-btn");
@@ -127,6 +132,7 @@ const water = createWater(scene, heightTex);
 const river = createRiver(scene);
 setProgress(78, "Growing fractal forests, lush grass & waterfall...");
 const worldProps = populateWorld(scene);
+const biomeWorlds = createBiomeWorlds(scene);
 setProgress(92, "Initializing post-processing & bloom...");
 
 const GradeShader = {
@@ -489,9 +495,32 @@ let proposalTriggered = false;
 let partnerFollowing = false;
 let proposalOpen = false;
 let remoteGenderSynced = "";
+let currentPose = "normal";
+let currentBiome = "solaris";
 let bubbleTimer = 0;
 let chatOpen = false;
 let elapsed = 0;
+
+function setPlayerPose(poseName, fromRemote = false) {
+  currentPose = poseName || "normal";
+  if (player.userData && player.userData.setPose) {
+    player.userData.setPose(currentPose);
+  }
+  document.querySelectorAll(".pose-btn").forEach((b) => b.classList.toggle("active", b.dataset.pose === currentPose));
+  if (currentPose === "heart" || currentPose === "propose" || currentPose === "hug") {
+    spawnHeartBurst(player.position.x, player.position.y, player.position.z);
+    sound.playHeartChime();
+  }
+  if (!fromRemote && mp.connected) mp.sendEvent({ type: "pose", pose: currentPose });
+}
+
+function switchBiomeWorld(biomeName, fromRemote = false) {
+  currentBiome = biomeName || "solaris";
+  const b = biomeWorlds.applyBiome(currentBiome, env, water.material, terrain.uniforms, renderer);
+  document.querySelectorAll(".world-btn").forEach((btn) => btn.classList.toggle("active", btn.dataset.biome === currentBiome));
+  showToast(b.toast, 3.0);
+  if (!fromRemote && mp.connected) mp.sendEvent({ type: "biome", biome: currentBiome });
+}
 
 function showPartnerBubble(text, duration = 4.5) {
   partnerBubble.textContent = text;
@@ -600,6 +629,10 @@ const mp = new MultiplayerManager({
     } else if (msg.type === "env") {
       if (msg.light && msg.light !== currentLight) setLightPreset(msg.light, true);
       if (typeof msg.rain === "boolean" && msg.rain !== isRaining) toggleRain(true);
+    } else if (msg.type === "biome" && msg.biome) {
+      switchBiomeWorld(msg.biome, true);
+    } else if (msg.type === "pose" && msg.pose) {
+      if (partner.userData && partner.userData.setPose) partner.userData.setPose(msg.pose);
     } else if (msg.type === "propose" && !proposalOpen) {
       triggerProposalScene(true);
     } else if (msg.type === "accept") {
@@ -844,10 +877,36 @@ window.addEventListener("orientationchange", () => setTimeout(checkOrientationOv
 loveBtn.addEventListener("click", sendLoveEmote);
 tpPartnerBtn.addEventListener("click", teleportToPartner);
 photoBtn.addEventListener("click", snapCouplePostcard);
+poseToggleBtn.addEventListener("click", () => {
+  const show = poseDrawer.classList.contains("hidden");
+  poseDrawer.classList.toggle("hidden", !show);
+  if (show) { worldDrawer.classList.add("hidden"); chatDrawer.classList.add("hidden"); chatOpen = false; }
+});
+worldToggleBtn.addEventListener("click", () => {
+  const show = worldDrawer.classList.contains("hidden");
+  worldDrawer.classList.toggle("hidden", !show);
+  if (show) { poseDrawer.classList.add("hidden"); chatDrawer.classList.add("hidden"); chatOpen = false; }
+});
+document.querySelectorAll(".pose-btn").forEach((btn) => {
+  btn.addEventListener("click", () => {
+    setPlayerPose(btn.dataset.pose, false);
+    if (btn.dataset.pose === "normal") poseDrawer.classList.add("hidden");
+  });
+});
+document.querySelectorAll(".world-btn").forEach((btn) => {
+  btn.addEventListener("click", () => {
+    switchBiomeWorld(btn.dataset.biome, false);
+    worldDrawer.classList.add("hidden");
+  });
+});
 chatToggleBtn.addEventListener("click", () => {
   chatOpen = !chatOpen;
   chatDrawer.classList.toggle("hidden", !chatOpen);
-  if (chatOpen) setTimeout(() => chatInput.focus(), 60);
+  if (chatOpen) {
+    poseDrawer.classList.add("hidden");
+    worldDrawer.classList.add("hidden");
+    setTimeout(() => chatInput.focus(), 60);
+  }
 });
 chatSendBtn.addEventListener("click", () => sendChatMessage(chatInput.value));
 chatInput.addEventListener("keydown", (e) => {
@@ -1026,6 +1085,7 @@ function animate() {
   river.material.uniforms.uTime.value = elapsed;
   if (gradePass) gradePass.uniforms.uTime.value = elapsed;
   worldProps.update(elapsed, dt, currentLight, player.position, isRaining, templeIgnited);
+  biomeWorlds.update(elapsed, dt, player.position);
 
   for (const c of env.cloudGroup.children) {
     c.position.x += c.userData.speed * (isRaining ? 2.1 : 1.0) * dt;
@@ -1209,7 +1269,12 @@ function animate() {
   if (ud.playerLight) ud.playerLight.intensity = currentLight === "night" ? 3.8 : currentLight === "golden" ? 1.2 : 0.0;
 
   if (ud.isGLB) {
-    ud.updateAnim(dt, moving, sprinting, inDeepWater, false);
+    ud.updateAnim(dt, moving, sprinting, inDeepWater, false, currentPose);
+    if (moving && (currentPose === "sit" || currentPose === "propose" || currentPose === "dance")) {
+      currentPose = "normal";
+      if (ud.setPose) ud.setPose("normal");
+      document.querySelectorAll(".pose-btn").forEach((b) => b.classList.toggle("active", b.dataset.pose === "normal"));
+    }
     if (moving && grounded && !inWaterNow) {
       footTimer -= dt;
       if (footTimer <= 0) {

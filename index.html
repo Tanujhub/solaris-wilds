@@ -146,6 +146,8 @@
       <button id="quality-btn" class="icon-btn" title="Graphics Quality">High</button>
       <button id="cam-btn" class="icon-btn" title="Toggle Camera (V)">3rd Person</button>
       <button id="love-btn" class="icon-btn love-pill hidden" title="Send Love / Hold Hands (H)">♥ Together</button>
+      <button id="pose-toggle-btn" class="icon-btn" title="Poses">🎭 Pose</button>
+      <button id="world-toggle-btn" class="icon-btn" title="Switch Romantic World">🗺 Worlds</button>
       <button id="chat-toggle-btn" class="icon-btn" title="Couple Chat (Enter)">💬</button>
       <button id="tp-partner-btn" class="icon-btn" title="Teleport to Partner">→♥</button>
       <button id="photo-btn" class="icon-btn" title="Snap Couple Postcard (F)">📸</button>
@@ -195,6 +197,26 @@
     <!-- Projected 3D Floating Name Tag & Speech Bubble for Partner -->
     <div id="partner-tag" class="partner-tag hidden"></div>
     <div id="partner-bubble" class="partner-bubble hidden"></div>
+
+    <!-- Compact Pose Picker Bar (8 Poses!) -->
+    <div id="pose-drawer" class="picker-drawer hidden">
+      <button class="pose-btn active" data-pose="normal">🧍 Normal</button>
+      <button class="pose-btn" data-pose="wave">👋 Wave</button>
+      <button class="pose-btn" data-pose="heart">🫶 Heart</button>
+      <button class="pose-btn" data-pose="propose">💍 Propose</button>
+      <button class="pose-btn" data-pose="dance">💃 Dance</button>
+      <button class="pose-btn" data-pose="hug">🤗 Hug</button>
+      <button class="pose-btn" data-pose="peace">✌️ Peace</button>
+      <button class="pose-btn" data-pose="sit">🧘 Sit</button>
+    </div>
+
+    <!-- 4 Romantic Worlds Switcher Bar -->
+    <div id="world-drawer" class="picker-drawer hidden">
+      <button class="world-btn active" data-biome="solaris">🌴 Solaris Island</button>
+      <button class="world-btn" data-biome="sakura">🌸 Sakura Garden</button>
+      <button class="world-btn" data-biome="aurora">❄️ Aurora Ice</button>
+      <button class="world-btn" data-biome="santorini">🌅 Sunset Resort</button>
+    </div>
 
     <!-- Compact Couple Chat Drawer -->
     <div id="chat-drawer" class="chat-drawer hidden">
