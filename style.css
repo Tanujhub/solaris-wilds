@@ -327,6 +327,109 @@ html, body {
   box-shadow: 0 0 0 2px rgba(244, 114, 182, 0.25);
 }
 
+.coop-box {
+  margin-top: 10px;
+  padding-top: 10px;
+  border-top: 1px solid rgba(255, 255, 255, 0.14);
+}
+
+.coop-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  font-size: 9px;
+  font-weight: 800;
+  letter-spacing: 0.1em;
+  color: #bae6fd;
+  margin-bottom: 7px;
+}
+
+.mp-status {
+  color: var(--muted);
+  font-weight: 600;
+  letter-spacing: 0.02em;
+}
+.mp-status.ok { color: #6ee7b7; }
+.mp-status.err { color: #fda4af; }
+
+.coop-actions {
+  display: flex;
+  gap: 6px;
+}
+
+.coop-actions input {
+  flex: 1;
+  min-width: 82px;
+  background: rgba(6, 16, 26, 0.78);
+  border: 1px solid rgba(255, 255, 255, 0.24);
+  border-radius: 8px;
+  padding: 6px 8px;
+  color: #fff;
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  text-align: center;
+  outline: none;
+  user-select: text;
+  -webkit-user-select: text;
+}
+
+.coop-btn {
+  cursor: pointer;
+  border: 1px solid rgba(56, 189, 248, 0.55);
+  background: rgba(14, 116, 144, 0.48);
+  color: #e0f2fe;
+  font-size: 11px;
+  font-weight: 700;
+  padding: 6px 10px;
+  border-radius: 8px;
+  white-space: nowrap;
+}
+
+.coop-btn.secondary {
+  border-color: rgba(249, 168, 212, 0.55);
+  background: rgba(157, 23, 77, 0.42);
+  color: #fce7f3;
+}
+
+.room-share-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-top: 7px;
+  background: rgba(16, 185, 129, 0.16);
+  border: 1px solid rgba(110, 231, 183, 0.4);
+  border-radius: 8px;
+  padding: 5px 10px;
+  font-size: 11px;
+  color: #d1fae5;
+}
+
+.room-share-row strong {
+  font-family: ui-monospace, SFMono-Regular, monospace;
+  font-size: 13px;
+  letter-spacing: 0.16em;
+  color: #fde047;
+}
+
+.mini-copy-btn {
+  cursor: pointer;
+  border: none;
+  background: rgba(255, 255, 255, 0.18);
+  color: #fff;
+  font-size: 10px;
+  font-weight: 700;
+  padding: 3px 8px;
+  border-radius: 6px;
+}
+
+.coop-live-pill {
+  color: #6ee7b7 !important;
+  border-color: rgba(110, 231, 183, 0.55) !important;
+  background: rgba(6, 78, 59, 0.55) !important;
+}
+
 .partner-tag {
   position: fixed;
   transform: translate(-50%, -100%);

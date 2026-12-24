@@ -18,6 +18,7 @@ import { createEnvironment, createTerrain, createWater, createRiver, createHeigh
 import { populateWorld } from "./props.js";
 import { createFootprintTexture, createSoftParticleTexture } from "./textures.js";
 import { SoundEngine } from "./audio.js";
+import { MultiplayerManager } from "./multiplayer.js";
 
 const canvas = document.getElementById("game-canvas");
 const loader = document.getElementById("loader");
@@ -75,6 +76,14 @@ const proposalTitle = document.getElementById("proposal-title");
 const proposalMsg = document.getElementById("proposal-msg");
 const proposalYesBtn = document.getElementById("proposal-yes-btn");
 const proposalHugBtn = document.getElementById("proposal-hug-btn");
+const hostRoomBtn = document.getElementById("host-room-btn");
+const joinRoomBtn = document.getElementById("join-room-btn");
+const roomCodeInput = document.getElementById("room-code-input");
+const mpStatus = document.getElementById("mp-status");
+const roomShareRow = document.getElementById("room-share-row");
+const activeRoomCodeEl = document.getElementById("active-room-code");
+const copyCodeBtn = document.getElementById("copy-code-btn");
+const coopPill = document.getElementById("coop-pill");
 
 const setProgress = (pct, msg) => {
   loaderFill.style.width = `${pct}%`;
@@ -592,7 +601,75 @@ let templeIgnited = false;
 let proposalTriggered = false;
 let partnerFollowing = false;
 let proposalOpen = false;
+let remoteGenderSynced = "";
 let elapsed = 0;
+
+// --- 2-Player Online Co-op Manager (PeerJS WebRTC) ---
+const mp = new MultiplayerManager({
+  onStatus(text, isError, isReady) {
+    mpStatus.textContent = text;
+    mpStatus.classList.toggle("err", Boolean(isError));
+    mpStatus.classList.toggle("ok", Boolean(isReady));
+  },
+  onRoomCreated(code) {
+    activeRoomCodeEl.textContent = code;
+    roomShareRow.classList.remove("hidden");
+  },
+  onConnect(code) {
+    coopPill.textContent = `● Co-op · ${code}`;
+    coopPill.classList.remove("hidden");
+    loveBtn.classList.remove("hidden");
+    showToast(`🟢 Live Co-op connected! Code: ${code}`, 3.8);
+    // Sync our identity immediately
+    mp.sendEvent({ type: "intro", name: playerName, gender: playerGender });
+  },
+  onDisconnect() {
+    coopPill.classList.add("hidden");
+    showToast("Partner disconnected — switched back to AI companion.", 3.0);
+  },
+  onEvent(msg) {
+    if (msg.type === "intro") {
+      if (msg.name) partnerName = msg.name;
+      if (msg.gender && msg.gender !== remoteGenderSynced) {
+        remoteGenderSynced = msg.gender;
+        const oldPos = partner.position.clone();
+        scene.remove(partner);
+        partner = createCharacterMesh(msg.gender, true);
+        partner.position.copy(oldPos);
+        scene.add(partner);
+      }
+      showToast(`♥ ${partnerName} joined the island!`, 3.0);
+    } else if (msg.type === "heart") {
+      sound.playHeartChime();
+      spawnHeartBurst(partner.position.x, partner.position.y, partner.position.z);
+      showToast(`♥ ${partnerName} sent you a heart!`, 2.2);
+    } else if (msg.type === "propose" && !proposalOpen) {
+      triggerProposalScene(true);
+    } else if (msg.type === "accept") {
+      acceptProposal(true);
+    } else if (msg.type === "relic") {
+      const target = worldProps.relics[msg.idx];
+      if (target && !target.userData.collected) {
+        target.userData.collected = true;
+        target.visible = false;
+        collectedCount++;
+        relicCountEl.textContent = String(collectedCount);
+        sound.playRelicPickup();
+        showToast(`◆ ${partnerName} found ${target.userData.name}! (${collectedCount}/${worldProps.relics.length})`, 3.0);
+      }
+    }
+  },
+});
+
+hostRoomBtn.addEventListener("click", () => mp.hostRoom());
+joinRoomBtn.addEventListener("click", () => mp.joinRoom(roomCodeInput.value));
+copyCodeBtn.addEventListener("click", () => {
+  if (navigator.clipboard && activeRoomCodeEl.textContent) {
+    navigator.clipboard.writeText(activeRoomCodeEl.textContent).catch(() => {});
+    copyCodeBtn.textContent = "Copied!";
+    setTimeout(() => { copyCodeBtn.textContent = "Copy"; }, 1400);
+  }
+});
 let fpsFrames = 0;
 let fpsAcc = 0;
 
@@ -650,7 +727,7 @@ function updateQuestUI() {
   waypointText.textContent = `${dist}m · ${nearest.userData.name}`;
 }
 
-function triggerProposalScene() {
+function triggerProposalScene(fromRemote = false) {
   proposalTriggered = true;
   proposalOpen = true;
   templeIgnited = true;
@@ -662,9 +739,10 @@ function triggerProposalScene() {
   const roleWord = playerGender === "male" ? "girlfriend" : "boyfriend";
   proposalMsg.textContent = `${partnerName} kneels with a glowing golden ring beside the Temple Arch: "${playerName}, from across this whole ocean and mountain sky, my heart always found its way to you. Walk this world with me forever as my ${roleWord}?"`;
   proposalOverlay.classList.remove("hidden");
+  if (!fromRemote && mp.connected) mp.sendEvent({ type: "propose" });
 }
 
-function acceptProposal() {
+function acceptProposal(fromRemote = false) {
   proposalOpen = false;
   partnerFollowing = true;
   partner.userData.proposalRing.visible = false;
@@ -673,6 +751,7 @@ function acceptProposal() {
   spawnHeartBurst(player.position.x, player.position.y, player.position.z);
   sound.playRomanticMelody();
   showToast(`♥ ${playerName} & ${partnerName} are exploring together!`, 4.0);
+  if (!fromRemote && mp.connected) mp.sendEvent({ type: "accept" });
 }
 
 function sendLoveEmote() {
@@ -681,8 +760,10 @@ function sendLoveEmote() {
   const midY = (player.position.y + partner.position.y) * 0.5;
   const midZ = (player.position.z + partner.position.z) * 0.5;
   spawnHeartBurst(midX, midY, midZ);
-  if (partnerFollowing) {
-    // Gently pull partner right beside you to walk hand-in-hand!
+  if (mp.connected) {
+    mp.sendEvent({ type: "heart" });
+    showToast(`♥ Sent a live heart to ${partnerName}!`, 2.0);
+  } else if (partnerFollowing) {
     const sideX = Math.cos(camYaw) * 1.35;
     const sideZ = -Math.sin(camYaw) * 1.35;
     partner.position.x = THREE.MathUtils.lerp(partner.position.x, player.position.x + sideX, 0.72);
@@ -1172,14 +1253,15 @@ function animate() {
   }
 
   // Relic Pickups + Multi-Stage Quest Progression Logic
-  for (const r of worldProps.relics) {
-    if (r.userData.collected) continue;
+  worldProps.relics.forEach((r, idx) => {
+    if (r.userData.collected) return;
     if (player.position.distanceTo(r.position) < 4.0) {
       r.userData.collected = true;
       r.visible = false;
       collectedCount++;
       relicCountEl.textContent = String(collectedCount);
       sound.playRelicPickup();
+      if (mp.connected) mp.sendEvent({ type: "relic", idx });
 
       if (collectedCount === 3 && !swiftBootsUnlocked) {
         swiftBootsUnlocked = true;
@@ -1195,61 +1277,105 @@ function animate() {
         showToast(`◆ Relic Found: ${r.userData.name} (${collectedCount}/${worldProps.relics.length})`);
       }
     }
-  }
+  });
 
-  // --- Partner AI: Wait/Kneel Proposal at Temple Arch OR Walk & Swim Beside You! ---
+  // --- Sync Multiplayer State & Update Partner (Live WebRTC OR AI Companion!) ---
+  mp.tickSendState(dt, {
+    x: player.position.x,
+    y: player.position.y,
+    z: player.position.z,
+    ry: player.rotation.y,
+    mv: moving ? 1 : 0,
+    sp: sprinting ? 1 : 0,
+    sw: inDeepWater ? 1 : 0,
+    name: playerName,
+    gender: playerGender,
+  });
+
   const pd = partner.userData;
-  const distToPlayer = Math.hypot(player.position.x - partner.position.x, player.position.z - partner.position.z);
-  if (!proposalTriggered && distToPlayer < 7.8) {
-    triggerProposalScene();
-  }
+  if (mp.connected && mp.remoteState) {
+    const rs = mp.remoteState;
+    if (rs.name && rs.name !== partnerName) partnerName = rs.name;
+    if (rs.gender && rs.gender !== remoteGenderSynced) {
+      remoteGenderSynced = rs.gender;
+      const oldPos = partner.position.clone();
+      scene.remove(partner);
+      partner = createCharacterMesh(rs.gender, true);
+      partner.position.copy(oldPos);
+      scene.add(partner);
+    }
+    partner.position.lerp(new THREE.Vector3(rs.x, rs.y, rs.z), Math.min(1, dt * 12));
+    let dRot = rs.ry - partner.rotation.y;
+    while (dRot > Math.PI) dRot -= Math.PI * 2;
+    while (dRot < -Math.PI) dRot += Math.PI * 2;
+    partner.rotation.y += dRot * Math.min(1, dt * 12);
+    partner.userData.playerLight.intensity = currentLight === "night" ? 2.6 : 0.0;
+    if (rs.sw) {
+      const stroke = Math.sin(elapsed * 5.2);
+      partner.userData.armL.rotation.x = -1.2 + stroke * 0.7;
+      partner.userData.armR.rotation.x = -1.2 - stroke * 0.7;
+      partner.userData.legL.rotation.x = stroke * 0.45;
+      partner.userData.legR.rotation.x = -stroke * 0.45;
+    } else if (rs.mv) {
+      const sw = Math.sin(elapsed * (rs.sp ? 14 : 9)) * 0.6;
+      partner.userData.legL.rotation.x = sw; partner.userData.legR.rotation.x = -sw;
+      partner.userData.armL.rotation.x = -sw * 0.8; partner.userData.armR.rotation.x = sw * 0.8;
+    } else {
+      partner.userData.legL.rotation.x *= 0.85; partner.userData.legR.rotation.x *= 0.85;
+      partner.userData.armL.rotation.x *= 0.85; partner.userData.armR.rotation.x *= 0.85;
+    }
+    const dLive = Math.hypot(player.position.x - partner.position.x, player.position.z - partner.position.z);
+    if (!proposalTriggered && dLive < 4.5) triggerProposalScene(false);
+  } else {
+    const distToPlayer = Math.hypot(player.position.x - partner.position.x, player.position.z - partner.position.z);
+    if (!proposalTriggered && distToPlayer < 7.8) {
+      triggerProposalScene();
+    }
 
-  if (partnerFollowing) {
-    // Side-by-side offset target near player
-    const sideX = Math.cos(player.rotation.y) * 2.15;
-    const sideZ = -Math.sin(player.rotation.y) * 2.15;
-    const tx = player.position.x + sideX;
-    const tz = player.position.z + sideZ;
-    const pdx = tx - partner.position.x;
-    const pdz = tz - partner.position.z;
-    const pDist = Math.hypot(pdx, pdz);
-    const pMoving = pDist > 0.45;
-    if (pMoving) {
-      const followSpd = Math.min(27, Math.max(8, pDist * 4.2));
-      partner.position.x += (pdx / pDist) * followSpd * dt;
-      partner.position.z += (pdz / pDist) * followSpd * dt;
-      const pRot = Math.atan2(pdx, pdz);
-      let dRot = pRot - partner.rotation.y;
-      while (dRot > Math.PI) dRot -= Math.PI * 2;
-      while (dRot < -Math.PI) dRot += Math.PI * 2;
-      partner.rotation.y += dRot * Math.min(1, dt * 9);
+    if (partnerFollowing) {
+      const sideX = Math.cos(player.rotation.y) * 2.15;
+      const sideZ = -Math.sin(player.rotation.y) * 2.15;
+      const tx = player.position.x + sideX;
+      const tz = player.position.z + sideZ;
+      const pdx = tx - partner.position.x;
+      const pdz = tz - partner.position.z;
+      const pDist = Math.hypot(pdx, pdz);
+      const pMoving = pDist > 0.45;
+      if (pMoving) {
+        const followSpd = Math.min(27, Math.max(8, pDist * 4.2));
+        partner.position.x += (pdx / pDist) * followSpd * dt;
+        partner.position.z += (pdz / pDist) * followSpd * dt;
+        const pRot = Math.atan2(pdx, pdz);
+        let dRot = pRot - partner.rotation.y;
+        while (dRot > Math.PI) dRot -= Math.PI * 2;
+        while (dRot < -Math.PI) dRot += Math.PI * 2;
+        partner.rotation.y += dRot * Math.min(1, dt * 9);
+      } else {
+        partner.lookAt(player.position.x, partner.position.y, player.position.z);
+      }
+      const pTerY = getTerrainHeight(partner.position.x, partner.position.z);
+      const pInWater = (WATER_LEVEL - pTerY) > 1.05;
+      const pTargetY = pInWater ? WATER_LEVEL - 1.15 : pTerY;
+      partner.position.y = THREE.MathUtils.lerp(partner.position.y, pTargetY, Math.min(1, dt * 10));
+      pd.playerLight.intensity = currentLight === "night" ? 2.6 : 0.0;
+      pd.bodyPivot.position.y = Math.sin(elapsed * 2.2) * 0.025;
+      if (pMoving) {
+        const sw = Math.sin(elapsed * (pDist > 4 ? 13 : 9)) * 0.58;
+        pd.legL.rotation.x = sw; pd.legR.rotation.x = -sw;
+        pd.armL.rotation.x = -sw * 0.8; pd.armR.rotation.x = sw * 0.8;
+      } else {
+        pd.legL.rotation.x *= 0.85; pd.legR.rotation.x *= 0.85;
+        pd.armL.rotation.x *= 0.85; pd.armR.rotation.x *= 0.85;
+      }
     } else {
       partner.lookAt(player.position.x, partner.position.y, player.position.z);
-    }
-    const pTerY = getTerrainHeight(partner.position.x, partner.position.z);
-    const pInWater = (WATER_LEVEL - pTerY) > 1.05;
-    const pTargetY = pInWater ? WATER_LEVEL - 1.15 : pTerY;
-    partner.position.y = THREE.MathUtils.lerp(partner.position.y, pTargetY, Math.min(1, dt * 10));
-    pd.playerLight.intensity = currentLight === "night" ? 2.6 : 0.0;
-    pd.bodyPivot.position.y = Math.sin(elapsed * 2.2) * 0.025;
-    if (pMoving) {
-      const sw = Math.sin(elapsed * (pDist > 4 ? 13 : 9)) * 0.58;
-      pd.legL.rotation.x = sw; pd.legR.rotation.x = -sw;
-      pd.armL.rotation.x = -sw * 0.8; pd.armR.rotation.x = sw * 0.8;
-    } else {
-      pd.legL.rotation.x *= 0.85; pd.legR.rotation.x *= 0.85;
-      pd.armL.rotation.x *= 0.85; pd.armR.rotation.x *= 0.85;
-    }
-  } else {
-    partner.lookAt(player.position.x, partner.position.y, player.position.z);
-    if (proposalOpen) {
-      // Gentle kneeling pose holding up the golden ring!
-      pd.bodyPivot.position.y = -0.45;
-      pd.armR.rotation.x = -1.25;
-    } else {
-      // Gentle beckoning wave while waiting
-      pd.bodyPivot.position.y = Math.sin(elapsed * 2.2) * 0.025;
-      pd.armR.rotation.z = -2.2 + Math.sin(elapsed * 5.0) * 0.28;
+      if (proposalOpen) {
+        pd.bodyPivot.position.y = -0.45;
+        pd.armR.rotation.x = -1.25;
+      } else {
+        pd.bodyPivot.position.y = Math.sin(elapsed * 2.2) * 0.025;
+        pd.armR.rotation.z = -2.2 + Math.sin(elapsed * 5.0) * 0.28;
+      }
     }
   }
 

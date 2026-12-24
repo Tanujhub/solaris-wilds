@@ -5,6 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
   <title>Solaris Wilds — Open-World 3D Adventure</title>
   <link rel="stylesheet" href="style.css" />
+  <script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js"></script>
   <script type="importmap">
     {
       "imports": {
@@ -64,6 +65,21 @@
             <input id="partner-name" type="text" maxlength="18" placeholder="e.g. Ananya" value="" />
           </div>
         </div>
+        <div class="coop-box">
+          <div class="coop-header">
+            <span>2-PLAYER ONLINE CO-OP (OPTIONAL)</span>
+            <span id="mp-status" class="mp-status">Solo AI Mode</span>
+          </div>
+          <div class="coop-actions">
+            <button type="button" id="host-room-btn" class="coop-btn">Create Room</button>
+            <input id="room-code-input" type="text" maxlength="6" placeholder="Code" />
+            <button type="button" id="join-room-btn" class="coop-btn secondary">Join</button>
+          </div>
+          <div id="room-share-row" class="room-share-row hidden">
+            <span>Share code: <strong id="active-room-code">-----</strong></span>
+            <button type="button" id="copy-code-btn" class="mini-copy-btn">Copy</button>
+          </div>
+        </div>
       </div>
       <div class="controls-grid">
         <div><span>WASD / Arrows</span> Move</div>
@@ -91,6 +107,7 @@
         <span id="landmark-name">Sunlit Cove</span>
       </div>
       <div class="stat-pill tiny" id="fps-pill" title="Frame Rate">-- FPS</div>
+      <div class="stat-pill tiny coop-live-pill hidden" id="coop-pill">● Live</div>
     </div>
 
     <!-- Live Quest & Compass Waypoint Tracker -->
