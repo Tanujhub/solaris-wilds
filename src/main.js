@@ -19,6 +19,7 @@ import { populateWorld } from "./props.js";
 import { createFootprintTexture, createSoftParticleTexture } from "./textures.js";
 import { SoundEngine } from "./audio.js";
 import { MultiplayerManager } from "./multiplayer.js";
+import { createCharacterMesh, animateCharacterDetails } from "./character.js";
 
 const canvas = document.getElementById("game-canvas");
 const loader = document.getElementById("loader");
@@ -184,148 +185,6 @@ function refreshAtmosphere() {
   if (gradePass) gradePass.uniforms.uTint.value.copy(p.gradeTint);
 }
 refreshAtmosphere();
-
-// --- Sleek Smooth Articulated Character (Supports Male & Female styling!) ---
-function createCharacterMesh(gender = "male", isPartner = false) {
-  const g = new THREE.Group();
-  const isFemale = gender === "female";
-
-  const tunicColor = isFemale
-    ? (isPartner ? 0xd94b7d : 0xb54b8f)
-    : (isPartner ? 0x2b5f8f : 0x1e6b78);
-  const scarfColor = isFemale ? 0xf9a8d4 : 0xf0a030;
-  const tunicMat = new THREE.MeshPhysicalMaterial({
-    color: tunicColor,
-    roughness: 0.72,
-    sheen: 0.72,
-    sheenRoughness: 0.55,
-    sheenColor: new THREE.Color(isFemale ? 0xffc6e3 : 0x88dce8),
-  });
-  const skinMat = new THREE.MeshStandardMaterial({ color: isFemale ? 0xf0c7a8 : 0xe6bc98, roughness: 0.76 });
-  const leatherMat = new THREE.MeshStandardMaterial({ color: 0x6b4226, roughness: 0.82 });
-  const brassMat = new THREE.MeshStandardMaterial({ color: 0xf4c553, roughness: 0.28, metalness: 0.85 });
-  const scarfMat = new THREE.MeshStandardMaterial({ color: scarfColor, roughness: 0.65, side: THREE.DoubleSide });
-  const pantsMat = new THREE.MeshStandardMaterial({ color: isFemale ? 0x452f46 : 0x2e353d, roughness: 0.88 });
-  const bootMat = new THREE.MeshStandardMaterial({ color: isFemale ? 0x4a292b : 0x2b1c12, roughness: 0.9 });
-  const hairMat = new THREE.MeshStandardMaterial({ color: isFemale ? 0x261614 : 0x241710, roughness: 0.92 });
-  const rollMat = new THREE.MeshStandardMaterial({ color: 0x567a42, roughness: 0.9 });
-  const lanternGlowMat = new THREE.MeshStandardMaterial({ color: 0xfff3b0, emissive: 0xffb703, emissiveIntensity: 2.0, roughness: 0.2 });
-
-  const bodyPivot = new THREE.Group();
-  g.add(bodyPivot);
-
-  const torso = new THREE.Mesh(new THREE.CapsuleGeometry(isFemale ? 0.28 : 0.32, 0.52, 8, 14), tunicMat);
-  torso.position.y = 1.28; torso.scale.set(isFemale ? 0.98 : 1.06, 1.0, 0.78); torso.castShadow = true;
-  const tunicHem = new THREE.Mesh(new THREE.CylinderGeometry(isFemale ? 0.3 : 0.34, isFemale ? 0.54 : 0.44, isFemale ? 0.48 : 0.34, 14), tunicMat);
-  tunicHem.position.y = isFemale ? 0.82 : 0.86; tunicHem.castShadow = true;
-  const belt = new THREE.Mesh(new THREE.TorusGeometry(isFemale ? 0.29 : 0.33, 0.055, 8, 18), leatherMat);
-  belt.rotation.x = Math.PI / 2; belt.position.y = 0.98;
-  const buckle = new THREE.Mesh(new THREE.BoxGeometry(0.13, 0.11, 0.06), brassMat);
-  buckle.position.set(0, 0.98, 0.3);
-
-  const waistLantern = new THREE.Mesh(new THREE.CylinderGeometry(0.075, 0.065, 0.17, 8), lanternGlowMat);
-  waistLantern.position.set(0.32, 0.88, 0.14);
-  const playerLight = new THREE.PointLight(isPartner ? 0xffa8d0 : 0xffcf70, 0.0, 12, 1.6);
-  playerLight.position.set(0.34, 0.95, 0.2);
-
-  const head = new THREE.Mesh(new THREE.SphereGeometry(0.28, 16, 14), skinMat);
-  head.position.y = 1.98; head.castShadow = true;
-  const eyeMat = new THREE.MeshBasicMaterial({ color: 0x101419 });
-  const eyeL = new THREE.Mesh(new THREE.SphereGeometry(0.032, 8, 8), eyeMat);
-  eyeL.position.set(-0.095, 1.99, 0.245);
-  const eyeR = eyeL.clone(); eyeR.position.x = 0.095;
-
-  bodyPivot.add(torso, tunicHem, belt, buckle, waistLantern, playerLight, head, eyeL, eyeR);
-
-  if (isFemale) {
-    // Flowing long hair + cute flower crown!
-    const topHair = new THREE.Mesh(new THREE.SphereGeometry(0.3, 14, 12, 0, Math.PI * 2, 0, Math.PI * 0.62), hairMat);
-    topHair.position.set(0, 2.0, -0.02);
-    const backHair = new THREE.Mesh(new THREE.CapsuleGeometry(0.23, 0.56, 6, 10), hairMat);
-    backHair.position.set(0, 1.72, -0.18); backHair.scale.set(1.05, 1.0, 0.58);
-    const crown = new THREE.Mesh(new THREE.TorusGeometry(0.27, 0.04, 6, 16), new THREE.MeshStandardMaterial({ color: 0x4e8c3a, roughness: 0.8 }));
-    crown.rotation.x = Math.PI / 2 - 0.14; crown.position.set(0, 2.16, 0.0);
-    const flowerMat = new THREE.MeshStandardMaterial({ color: 0xff85b3, emissive: 0x6b1035, emissiveIntensity: 0.45 });
-    for (let i = 0; i < 5; i++) {
-      const a = -0.9 + i * 0.45;
-      const fl = new THREE.Mesh(new THREE.SphereGeometry(0.055, 8, 8), flowerMat);
-      fl.position.set(Math.sin(a) * 0.27, 2.18, Math.cos(a) * 0.26);
-      bodyPivot.add(fl);
-    }
-    bodyPivot.add(topHair, backHair, crown);
-  } else {
-    const hair = new THREE.Mesh(new THREE.SphereGeometry(0.29, 14, 12, 0, Math.PI * 2, 0, Math.PI * 0.58), hairMat);
-    hair.position.set(0, 2.0, -0.02);
-    const brim = new THREE.Mesh(new THREE.CylinderGeometry(0.46, 0.52, 0.05, 18), leatherMat);
-    brim.position.y = 2.18; brim.castShadow = true;
-    const hatBand = new THREE.Mesh(new THREE.CylinderGeometry(0.285, 0.3, 0.07, 16), brassMat);
-    hatBand.position.y = 2.24;
-    const hatTop = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.29, 0.24, 16), leatherMat);
-    hatTop.position.y = 2.34;
-    bodyPivot.add(hair, brim, hatBand, hatTop);
-  }
-
-  // Neck Scarf + Flowing Cloth Tail
-  const scarfRing = new THREE.Mesh(new THREE.TorusGeometry(0.25, 0.07, 8, 18), scarfMat);
-  scarfRing.rotation.x = Math.PI / 2; scarfRing.position.y = 1.72;
-  const scarfTailGeo = new THREE.PlaneGeometry(0.26, 0.96, 2, 6);
-  scarfTailGeo.translate(0, -0.48, 0);
-  const scarfTail = new THREE.Mesh(scarfTailGeo, scarfMat);
-  scarfTail.position.set(0.08, 1.7, -0.22);
-  scarfTail.rotation.x = 0.35;
-
-  // Leather Backpack + Bedroll (lighter satchel for female!)
-  const pack = new THREE.Mesh(new THREE.BoxGeometry(isFemale ? 0.36 : 0.48, isFemale ? 0.4 : 0.54, 0.24), leatherMat);
-  pack.position.set(0, 1.32, isFemale ? -0.36 : -0.34); pack.castShadow = true;
-  bodyPivot.add(scarfRing, scarfTail, pack);
-  if (!isFemale) {
-    const flap = new THREE.Mesh(new THREE.BoxGeometry(0.5, 0.14, 0.28), brassMat);
-    flap.position.set(0, 1.56, -0.34);
-    const bedroll = new THREE.Mesh(new THREE.CylinderGeometry(0.105, 0.105, 0.54, 10), rollMat);
-    bedroll.rotation.z = Math.PI / 2; bedroll.position.set(0, 1.66, -0.34);
-    bodyPivot.add(flap, bedroll);
-  }
-
-  // Golden Proposal Ring (visible when partner kneels!)
-  const proposalRing = new THREE.Mesh(
-    new THREE.TorusGeometry(0.14, 0.032, 8, 18),
-    new THREE.MeshStandardMaterial({ color: 0xffe066, emissive: 0xffb703, emissiveIntensity: 2.2, metalness: 0.9, roughness: 0.1 })
-  );
-  proposalRing.position.set(0.38, 1.35, 0.55);
-  proposalRing.visible = false;
-  bodyPivot.add(proposalRing);
-
-  const makeArm = (side) => {
-    const piv = new THREE.Group();
-    piv.position.set(side * (isFemale ? 0.36 : 0.41), 1.56, 0);
-    const arm = new THREE.Mesh(new THREE.CapsuleGeometry(isFemale ? 0.08 : 0.095, 0.44, 6, 10), tunicMat);
-    arm.position.y = -0.28; arm.castShadow = true;
-    const hand = new THREE.Mesh(new THREE.SphereGeometry(0.08, 10, 10), skinMat);
-    hand.position.y = -0.56;
-    piv.add(arm, hand);
-    return piv;
-  };
-  const armL = makeArm(-1);
-  const armR = makeArm(1);
-  bodyPivot.add(armL, armR);
-
-  const makeLeg = (side) => {
-    const piv = new THREE.Group();
-    piv.position.set(side * 0.16, 0.82, 0);
-    const leg = new THREE.Mesh(new THREE.CapsuleGeometry(isFemale ? 0.098 : 0.115, 0.48, 6, 10), pantsMat);
-    leg.position.y = -0.32; leg.castShadow = true;
-    const boot = new THREE.Mesh(new THREE.BoxGeometry(0.2, 0.15, 0.3), bootMat);
-    boot.position.set(0, -0.68, 0.05);
-    piv.add(leg, boot);
-    return piv;
-  };
-  const legL = makeLeg(-1);
-  const legR = makeLeg(1);
-  bodyPivot.add(legL, legR);
-
-  g.userData = { bodyPivot, legL, legR, armL, armR, scarfTail, playerLight, proposalRing, scarfBasePos: scarfTailGeo.attributes.position.array.slice() };
-  return g;
-}
 
 let playerGender = "male";
 let playerName = "Aarav";
@@ -1312,6 +1171,8 @@ function animate() {
     stArr[i + 2] = scarfBasePos[i + 2] - pin * (moving ? 0.38 : 0.08) + Math.sin(elapsed * (moving ? 11 : 4.5) - pin * 4.5) * flutterAmp * pin;
   }
   scarfTail.geometry.attributes.position.needsUpdate = true;
+  animateCharacterDetails(player, elapsed, moving, sprinting);
+  animateCharacterDetails(partner, elapsed, mp.connected ? Boolean(mp.remoteState && mp.remoteState.mv) : partnerFollowing && moving, sprinting);
 
   sound.playFootstep(dt, moving && !inWaterNow, sprinting, grounded, terrainY < 2.2);
   sound.updateSpatial(dt, player.position, isRaining);
