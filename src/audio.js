@@ -18,7 +18,7 @@ export class SoundEngine {
 
   init() {
     if (this.ctx) {
-      if (this.ctx.state === "suspended") this.ctx.resume();
+      if (this.ctx.state === "suspended") this.ctx.resume().catch(() => {});
       return;
     }
     const AudioCtx = window.AudioContext || window.webkitAudioContext;
@@ -275,5 +275,59 @@ export class SoundEngine {
       osc.start(now + i * 0.06);
       osc.stop(now + i * 0.06 + 0.7);
     });
+  }
+
+  playCoinPickup(combo = 0) {
+    if (!this.enabled || !this.ctx) return;
+    const now = this.ctx.currentTime;
+    const base = 720 * Math.pow(1.06, Math.min(8, combo));
+    const osc = this.ctx.createOscillator();
+    const gain = this.ctx.createGain();
+    osc.type = "sine";
+    osc.frequency.setValueAtTime(base, now);
+    osc.frequency.exponentialRampToValueAtTime(base * 1.45, now + 0.09);
+    gain.gain.setValueAtTime(0.001, now);
+    gain.gain.linearRampToValueAtTime(0.09, now + 0.012);
+    gain.gain.exponentialRampToValueAtTime(0.0005, now + 0.28);
+    osc.connect(gain);
+    gain.connect(this.ctx.destination);
+    osc.start(now);
+    osc.stop(now + 0.3);
+  }
+
+  playTreasureOpen() {
+    if (!this.enabled || !this.ctx) return;
+    const notes = [523.25, 659.25, 783.99, 1046.5, 1318.5];
+    const now = this.ctx.currentTime;
+    notes.forEach((f, i) => {
+      const osc = this.ctx.createOscillator();
+      const gain = this.ctx.createGain();
+      osc.type = "triangle";
+      osc.frequency.setValueAtTime(f, now + i * 0.055);
+      gain.gain.setValueAtTime(0.001, now + i * 0.055);
+      gain.gain.linearRampToValueAtTime(0.11, now + i * 0.055 + 0.02);
+      gain.gain.exponentialRampToValueAtTime(0.0005, now + i * 0.055 + 0.85);
+      osc.connect(gain);
+      gain.connect(this.ctx.destination);
+      osc.start(now + i * 0.055);
+      osc.stop(now + i * 0.055 + 0.9);
+    });
+  }
+
+  playFireworkBoom() {
+    if (!this.enabled || !this.ctx) return;
+    const now = this.ctx.currentTime;
+    const osc = this.ctx.createOscillator();
+    const gain = this.ctx.createGain();
+    osc.type = "sine";
+    osc.frequency.setValueAtTime(140, now);
+    osc.frequency.exponentialRampToValueAtTime(32, now + 0.35);
+    gain.gain.setValueAtTime(0.16, now);
+    gain.gain.exponentialRampToValueAtTime(0.0005, now + 0.42);
+    osc.connect(gain);
+    gain.connect(this.ctx.destination);
+    osc.start(now);
+    osc.stop(now + 0.45);
+    this.playHeartChime();
   }
 }

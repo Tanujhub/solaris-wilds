@@ -120,6 +120,9 @@
         <span id="relic-count">0</span> / <span id="relic-total">12</span>
         <span class="stat-label">RELICS</span>
       </div>
+      <div class="stat-pill small gold-pill">
+        <span>💰</span> <span id="coin-count">0</span>
+      </div>
       <div class="stat-pill small">
         <span id="landmark-name">Sunlit Cove</span>
       </div>
@@ -137,6 +140,16 @@
     </div>
 
     <div class="hud-top-right">
+      <button id="ride-btn" class="icon-btn ride-pill hidden" title="Board / Exit Vehicle (E)">E · Ride</button>
+      <button id="lantern-btn" class="icon-btn" title="Release Sky Lantern (L)">🏮</button>
+      <button id="firework-btn" class="icon-btn" title="Launch Fireworks (G)">🎆</button>
+      <button id="pose-toggle-btn" class="icon-btn" title="Poses">🎭 Pose</button>
+      <button id="world-toggle-btn" class="icon-btn" title="Switch Romantic World">🗺 Worlds</button>
+      <button id="menu-toggle-btn" class="icon-btn" title="More Tools">☰</button>
+    </div>
+
+    <!-- Clean Collapsible Secondary Tools Drawer (prevents landscape HUD crowding!) -->
+    <div id="tools-drawer" class="tools-drawer hidden">
       <div class="preset-group">
         <button data-light="morning" class="light-btn active">Morning</button>
         <button data-light="golden" class="light-btn">Golden</button>
@@ -146,12 +159,10 @@
       <button id="quality-btn" class="icon-btn" title="Graphics Quality">High</button>
       <button id="cam-btn" class="icon-btn" title="Toggle Camera (V)">3rd Person</button>
       <button id="love-btn" class="icon-btn love-pill hidden" title="Send Love / Hold Hands (H)">♥ Together</button>
-      <button id="pose-toggle-btn" class="icon-btn" title="Poses">🎭 Pose</button>
-      <button id="world-toggle-btn" class="icon-btn" title="Switch Romantic World">🗺 Worlds</button>
-      <button id="chat-toggle-btn" class="icon-btn" title="Couple Chat (Enter)">💬</button>
-      <button id="tp-partner-btn" class="icon-btn" title="Teleport to Partner">→♥</button>
-      <button id="photo-btn" class="icon-btn" title="Snap Couple Postcard (F)">📸</button>
-      <button id="fullscreen-btn" class="icon-btn" title="Fullscreen Landscape">⛶</button>
+      <button id="chat-toggle-btn" class="icon-btn" title="Couple Chat (Enter)">💬 Chat</button>
+      <button id="tp-partner-btn" class="icon-btn" title="Teleport to Partner">→♥ TP</button>
+      <button id="photo-btn" class="icon-btn" title="Snap Couple Postcard (F)">📸 Photo</button>
+      <button id="fullscreen-btn" class="icon-btn" title="Fullscreen Landscape">⛶ Full</button>
       <button id="audio-btn" class="icon-btn" title="Toggle Sound">🔊</button>
     </div>
 

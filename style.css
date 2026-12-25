@@ -446,6 +446,34 @@ html, body {
   box-shadow: 0 8px 24px rgba(0, 0, 0, 0.35);
 }
 
+.gold-pill { color: #fde047 !important; }
+.ride-pill {
+  color: #fef08a !important;
+  border-color: rgba(250, 204, 21, 0.75) !important;
+  background: rgba(133, 77, 14, 0.65) !important;
+  font-weight: 800 !important;
+}
+
+.tools-drawer {
+  position: absolute;
+  top: 54px;
+  right: 12px;
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 6px;
+  max-width: min(360px, 82vw);
+  max-height: calc(100vh - 68px);
+  overflow-y: auto;
+  background: var(--glass);
+  border: 1px solid var(--glass-border);
+  border-radius: 16px;
+  padding: 10px;
+  backdrop-filter: blur(14px);
+  pointer-events: auto;
+  z-index: 32;
+}
+
 .picker-drawer {
   position: absolute;
   bottom: 84px;
@@ -1039,7 +1067,7 @@ html, body {
   .touch-btn.mini, .touch-btn.heart-btn { width: 46px; height: 46px; font-size: 10px; }
 
   #bars-wrap { bottom: 12px; width: 180px; }
-  .chat-drawer, .picker-drawer { bottom: 62px; }
+  .chat-drawer,   .chat-drawer, .picker-drawer { bottom: 62px; }
 }
 
 /* Mobile Touch Controls */

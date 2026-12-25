@@ -23,6 +23,7 @@ import { MultiplayerManager } from "./multiplayer.js";
 import { createCharacterMesh, animateCharacterDetails } from "./character.js";
 import { preloadGLBCharacters, instantiateGLBCharacter } from "./glbCharacter.js";
 import { createBiomeWorlds } from "./biomes.js";
+import { createActivities } from "./activities.js";
 
 const canvas = document.getElementById("game-canvas");
 const loader = document.getElementById("loader");
@@ -33,6 +34,12 @@ const hud = document.getElementById("hud");
 const playBtn = document.getElementById("play-btn");
 const relicCountEl = document.getElementById("relic-count");
 const relicTotalEl = document.getElementById("relic-total");
+const coinCountEl = document.getElementById("coin-count");
+const rideBtn = document.getElementById("ride-btn");
+const lanternBtn = document.getElementById("lantern-btn");
+const fireworkBtn = document.getElementById("firework-btn");
+const menuToggleBtn = document.getElementById("menu-toggle-btn");
+const toolsDrawer = document.getElementById("tools-drawer");
 const landmarkEl = document.getElementById("landmark-name");
 const questStageEl = document.getElementById("quest-stage");
 const waypointArrow = document.getElementById("waypoint-arrow");
@@ -133,6 +140,7 @@ const river = createRiver(scene);
 setProgress(78, "Growing fractal forests, lush grass & waterfall...");
 const worldProps = populateWorld(scene);
 const biomeWorlds = createBiomeWorlds(scene);
+const activities = createActivities(scene);
 setProgress(92, "Initializing post-processing & bloom...");
 
 const GradeShader = {
@@ -497,9 +505,62 @@ let proposalOpen = false;
 let remoteGenderSynced = "";
 let currentPose = "normal";
 let currentBiome = "solaris";
+let coinsCollected = 0;
+let coinCombo = 0;
+let comboTimer = 0;
+let ridingMode = null; // null | "balloon" | "boat"
+let nearVehicle = null;
+let achievements = new Set();
 let bubbleTimer = 0;
 let chatOpen = false;
 let elapsed = 0;
+
+function unlockAchievement(id, title) {
+  if (achievements.has(id)) return;
+  achievements.add(id);
+  showToast(`🏆 Achievement: ${title}`, 3.6);
+}
+
+function launchWishLantern(fromRemote = false, x = player.position.x, y = player.position.y, z = player.position.z) {
+  activities.spawnSkyLantern(x, y, z);
+  sound.playHeartChime();
+  if (!fromRemote) {
+    unlockAchievement("lantern", "Wish Maker 🏮");
+    showToast("🏮 Wish lantern released into the sky!", 2.4);
+    if (mp.connected) mp.sendEvent({ type: "lantern", x, y, z });
+  }
+}
+
+function launchFireworkShow(fromRemote = false, x = player.position.x, y = player.position.y, z = player.position.z) {
+  activities.spawnFirework(x, y, z);
+  sound.playFireworkBoom();
+  if (!fromRemote) {
+    unlockAchievement("firework", "Celebration Star 🎆");
+    if (mp.connected) mp.sendEvent({ type: "firework", x, y, z });
+  }
+}
+
+function toggleRideVehicle() {
+  if (ridingMode) {
+    ridingMode = null;
+    rideBtn.textContent = "E · Ride";
+    showToast("Stepped off safely!", 1.8);
+    return;
+  }
+  if (nearVehicle === "balloon") {
+    ridingMode = "balloon";
+    partnerFollowing = true;
+    rideBtn.textContent = "E · Exit Balloon";
+    unlockAchievement("pilot", "Sky Pilot 🎈");
+    showToast("🎈 Rising in the Hot-Air Balloon! Space = Up, WASD = Steer", 3.6);
+  } else if (nearVehicle === "boat") {
+    ridingMode = "boat";
+    partnerFollowing = true;
+    rideBtn.textContent = "E · Exit Boat";
+    unlockAchievement("captain", "Ocean Captain ⛵");
+    showToast("⛵ Sailing the Lagoon Boat! WASD / Joystick to steer", 3.2);
+  }
+}
 
 function setPlayerPose(poseName, fromRemote = false) {
   currentPose = poseName || "normal";
@@ -600,8 +661,18 @@ const mp = new MultiplayerManager({
     coopPill.classList.remove("hidden");
     loveBtn.classList.remove("hidden");
     showToast(`🟢 Live Co-op connected! Code: ${code}`, 3.8);
-    // Sync our identity immediately
-    mp.sendEvent({ type: "intro", name: playerName, gender: playerGender });
+    // Sync our identity & current world item state immediately!
+    mp.sendEvent({
+      type: "intro",
+      name: playerName,
+      gender: playerGender,
+      biome: currentBiome,
+      light: currentLight,
+      rain: isRaining,
+      relics: worldProps.relics.map((r, i) => (r.userData.collected ? i : -1)).filter((i) => i >= 0),
+      coins: activities.coins.map((c, i) => (c.userData.collected ? i : -1)).filter((i) => i >= 0),
+      chests: activities.chests.map((ch, i) => (ch.userData.opened ? i : -1)).filter((i) => i >= 0),
+    });
   },
   onDisconnect() {
     coopPill.classList.add("hidden");
@@ -619,6 +690,30 @@ const mp = new MultiplayerManager({
       scene.add(partner);
     }
       showToast(`♥ ${partnerName} joined the island!`, 3.0);
+      if (msg.biome && msg.biome !== currentBiome) switchBiomeWorld(msg.biome, true);
+      if (msg.light && msg.light !== currentLight) setLightPreset(msg.light, true);
+      if (typeof msg.rain === "boolean" && msg.rain !== isRaining) toggleRain(true);
+      if (Array.isArray(msg.relics)) {
+        msg.relics.forEach((i) => {
+          const t = worldProps.relics[i];
+          if (t && !t.userData.collected) { t.userData.collected = true; t.visible = false; collectedCount++; }
+        });
+        relicCountEl.textContent = String(collectedCount);
+      }
+      if (Array.isArray(msg.coins)) {
+        msg.coins.forEach((i) => {
+          const cc = activities.coins[i];
+          if (cc && !cc.userData.collected) { cc.userData.collected = true; cc.visible = false; coinsCollected += 10; }
+        });
+        coinCountEl.textContent = String(coinsCollected);
+      }
+      if (Array.isArray(msg.chests)) {
+        msg.chests.forEach((i) => {
+          const ch = activities.chests[i];
+          if (ch && !ch.userData.opened) { ch.userData.opened = true; ch.userData.glow.visible = true; coinsCollected += 100; }
+        });
+        coinCountEl.textContent = String(coinsCollected);
+      }
     } else if (msg.type === "heart") {
       sound.playHeartChime();
       spawnHeartBurst(partner.position.x, partner.position.y, partner.position.z);
@@ -633,6 +728,23 @@ const mp = new MultiplayerManager({
       switchBiomeWorld(msg.biome, true);
     } else if (msg.type === "pose" && msg.pose) {
       if (partner.userData && partner.userData.setPose) partner.userData.setPose(msg.pose);
+    } else if (msg.type === "lantern") {
+      launchWishLantern(true, msg.x, msg.y, msg.z);
+    } else if (msg.type === "firework") {
+      launchFireworkShow(true, msg.x, msg.y, msg.z);
+    } else if (msg.type === "coin") {
+      const cc = activities.coins[msg.idx];
+      if (cc && !cc.userData.collected) {
+        cc.userData.collected = true; cc.visible = false;
+        coinsCollected += 10; coinCountEl.textContent = String(coinsCollected);
+      }
+    } else if (msg.type === "chest") {
+      const ch = activities.chests[msg.idx];
+      if (ch && !ch.userData.opened) {
+        ch.userData.opened = true; ch.userData.glow.visible = true;
+        coinsCollected += 100; coinCountEl.textContent = String(coinsCollected);
+        showToast(`🧰 ${partnerName} opened a Treasure Chest! (+100)`, 3.2);
+      }
     } else if (msg.type === "propose" && !proposalOpen) {
       triggerProposalScene(true);
     } else if (msg.type === "accept") {
@@ -875,6 +987,14 @@ dismissRotateBtn.addEventListener("click", () => {
 window.addEventListener("orientationchange", () => setTimeout(checkOrientationOverlay, 180));
 
 loveBtn.addEventListener("click", sendLoveEmote);
+rideBtn.addEventListener("click", toggleRideVehicle);
+lanternBtn.addEventListener("click", () => launchWishLantern(false));
+fireworkBtn.addEventListener("click", () => launchFireworkShow(false));
+menuToggleBtn.addEventListener("click", () => {
+  const show = toolsDrawer.classList.contains("hidden");
+  toolsDrawer.classList.toggle("hidden", !show);
+  if (show) { poseDrawer.classList.add("hidden"); worldDrawer.classList.add("hidden"); chatDrawer.classList.add("hidden"); chatOpen = false; }
+});
 tpPartnerBtn.addEventListener("click", teleportToPartner);
 photoBtn.addEventListener("click", snapCouplePostcard);
 poseToggleBtn.addEventListener("click", () => {
@@ -965,6 +1085,9 @@ window.addEventListener("keydown", (e) => {
   if (e.code === "KeyP") triggerRadarPulse();
   if (e.code === "KeyH") sendLoveEmote();
   if (e.code === "KeyF") snapCouplePostcard();
+  if (e.code === "KeyE") toggleRideVehicle();
+  if (e.code === "KeyL") launchWishLantern(false);
+  if (e.code === "KeyG") launchFireworkShow(false);
   if (e.code === "Enter") { e.preventDefault(); chatToggleBtn.click(); }
 });
 window.addEventListener("keyup", (e) => { keys[e.code] = false; });
@@ -1086,6 +1209,11 @@ function animate() {
   if (gradePass) gradePass.uniforms.uTime.value = elapsed;
   worldProps.update(elapsed, dt, currentLight, player.position, isRaining, templeIgnited);
   biomeWorlds.update(elapsed, dt, player.position);
+  activities.update(elapsed, dt, ridingMode);
+  if (comboTimer > 0) {
+    comboTimer -= dt;
+    if (comboTimer <= 0) coinCombo = 0;
+  }
 
   for (const c of env.cloudGroup.children) {
     c.position.x += c.userData.speed * (isRaining ? 2.1 : 1.0) * dt;
@@ -1221,6 +1349,54 @@ function animate() {
     }
   }
 
+  // Check proximity to rideable Hot-Air Balloon & Boat!
+  if (!ridingMode) {
+    const db = Math.hypot(player.position.x - activities.balloon.position.x, player.position.z - activities.balloon.position.z);
+    const ds = Math.hypot(player.position.x - activities.rideBoat.position.x, player.position.z - activities.rideBoat.position.z);
+    if (db < 6.5) {
+      nearVehicle = "balloon";
+      rideBtn.textContent = "E · Balloon 🎈";
+      rideBtn.classList.remove("hidden");
+    } else if (ds < 7.5) {
+      nearVehicle = "boat";
+      rideBtn.textContent = "E · Sail ⛵";
+      rideBtn.classList.remove("hidden");
+    } else {
+      nearVehicle = null;
+      rideBtn.classList.add("hidden");
+    }
+  }
+
+  // Vehicle movement override (Hot-Air Balloon Sky Ride OR Lagoon Sailboat!)
+  if (ridingMode === "balloon") {
+    const spd = 24;
+    if (moving) {
+      activities.balloon.position.x = THREE.MathUtils.clamp(activities.balloon.position.x + moveDir.x * spd * dt, -680, 680);
+      activities.balloon.position.z = THREE.MathUtils.clamp(activities.balloon.position.z + moveDir.z * spd * dt, -680, 680);
+    }
+    const lift = (keys["Space"] || touchJump) ? 14 : (keys["ControlLeft"] ? -10 : 0.4);
+    const minB = getWalkHeight(activities.balloon.position.x, activities.balloon.position.z) + 0.25;
+    activities.balloon.position.y = THREE.MathUtils.clamp(activities.balloon.position.y + lift * dt, minB, 140);
+    player.position.set(activities.balloon.position.x - 0.55, activities.balloon.position.y + 0.7, activities.balloon.position.z);
+    partner.position.set(activities.balloon.position.x + 0.55, activities.balloon.position.y + 0.7, activities.balloon.position.z);
+    vy = 0; grounded = true;
+  } else if (ridingMode === "boat") {
+    const spd = sprinting ? 32 : 22;
+    if (moving) {
+      const nx = THREE.MathUtils.clamp(activities.rideBoat.position.x + moveDir.x * spd * dt, -680, 680);
+      const nz = THREE.MathUtils.clamp(activities.rideBoat.position.z + moveDir.z * spd * dt, -680, 680);
+      if (getTerrainHeight(nx, nz) < 0.25) {
+        activities.rideBoat.position.x = nx;
+        activities.rideBoat.position.z = nz;
+        activities.rideBoat.rotation.y = Math.atan2(moveDir.x, moveDir.z);
+      }
+    }
+    activities.rideBoat.position.y = WATER_LEVEL + 0.35 + Math.sin(elapsed * 2.2) * 0.14;
+    player.position.set(activities.rideBoat.position.x - 0.5, activities.rideBoat.position.y + 0.65, activities.rideBoat.position.z);
+    partner.position.set(activities.rideBoat.position.x + 0.5, activities.rideBoat.position.y + 0.65, activities.rideBoat.position.z);
+    vy = 0; grounded = true;
+  }
+
   // Water, Swimming, Splash & Breath Oxygen Logic (uses getWalkHeight for raised platforms!)
   const terrainY = getWalkHeight(player.position.x, player.position.z);
   const waterDepth = WATER_LEVEL - terrainY;
@@ -1232,7 +1408,7 @@ function animate() {
   if (inWaterNow && !wasInWater) triggerSplash(player.position.x, player.position.z);
   wasInWater = inWaterNow;
 
-  if (inDeepWater) {
+  if (inDeepWater && !ridingMode) {
     oxygen = Math.max(0, oxygen - (sprinting ? 10 : 5.8) * dt);
     oxygenWrap.classList.remove("hidden");
     oxygenFill.style.width = `${oxygen}%`;
@@ -1249,18 +1425,20 @@ function animate() {
     underwaterTint.classList.add("hidden");
   }
 
-  if ((keys["Space"] || touchJump) && (grounded || inDeepWater)) {
-    vy = inDeepWater ? 7.0 : 14.2;
-    grounded = false;
-    if (!inDeepWater) sound.playJump();
-  }
-  const prevVy = vy;
-  vy -= (inDeepWater ? 11.0 : 29.0) * dt;
-  player.position.y += vy * dt;
+  if (!ridingMode) {
+    if ((keys["Space"] || touchJump) && (grounded || inDeepWater)) {
+      vy = inDeepWater ? 7.0 : 14.2;
+      grounded = false;
+      if (!inDeepWater) sound.playJump();
+    }
+    const prevVy = vy;
+    vy -= (inDeepWater ? 11.0 : 29.0) * dt;
+    player.position.y += vy * dt;
 
-  if (player.position.y <= floorY) {
-    if (!grounded && prevVy < -14 && !inDeepWater) camShake = Math.min(0.45, Math.abs(prevVy) * 0.015);
-    player.position.y = floorY; vy = 0; grounded = true;
+    if (player.position.y <= floorY) {
+      if (!grounded && prevVy < -14 && !inDeepWater) camShake = Math.min(0.45, Math.abs(prevVy) * 0.015);
+      player.position.y = floorY; vy = 0; grounded = true;
+    }
   }
   camShake = Math.max(0, camShake - dt * 1.8);
 
@@ -1284,7 +1462,7 @@ function animate() {
     }
   } else {
     const { bodyPivot, legL, legR, armL, armR, scarfTail, scarfBasePos } = ud;
-    if (inDeepWater) {
+    if (inDeepWater && !ridingMode) {
       const stroke = Math.sin(elapsed * 5.2);
       armL.rotation.x = -1.2 + stroke * 0.7; armR.rotation.x = -1.2 - stroke * 0.7;
       legL.rotation.x = stroke * 0.45; legR.rotation.x = -stroke * 0.45;
@@ -1355,6 +1533,43 @@ function animate() {
       showToast("🍓 Sunberry eaten! Stamina & Breath restored!", 2.2);
     }
   }
+
+  // Cozy Couple Picnic Spot stamina refill + hearts!
+  if (Math.hypot(player.position.x - activities.picnicPos.x, player.position.z - activities.picnicPos.z) < 4.5 && stamina < 99) {
+    stamina = Math.min(100, stamina + 40 * dt);
+    if (Math.random() < 0.025) spawnHeartBurst(activities.picnicPos.x, player.position.y, activities.picnicPos.z);
+  }
+
+  // Starlight Coins Pickup (rising pitch combo chime!)
+  activities.coins.forEach((c, idx) => {
+    if (c.userData.collected) return;
+    if (player.position.distanceTo(c.position) < 3.0) {
+      c.userData.collected = true;
+      c.visible = false;
+      coinsCollected += 10;
+      coinCountEl.textContent = String(coinsCollected);
+      sound.playCoinPickup(coinCombo++);
+      comboTimer = 3.0;
+      if (coinsCollected >= 100) unlockAchievement("coins", "Coin Collector 💰");
+      if (mp.connected) mp.sendEvent({ type: "coin", idx });
+    }
+  });
+
+  // Golden Treasure Chests (bonus coins + fireworks + romantic love note!)
+  activities.chests.forEach((ch, idx) => {
+    if (ch.userData.opened) return;
+    if (player.position.distanceTo(ch.position) < 3.6) {
+      ch.userData.opened = true;
+      ch.userData.glow.visible = true;
+      coinsCollected += 100;
+      coinCountEl.textContent = String(coinsCollected);
+      sound.playTreasureOpen();
+      activities.spawnFirework(ch.position.x, ch.position.y, ch.position.z);
+      unlockAchievement("treasure", "Treasure Hunter 🧰");
+      showToast(`🧰 +100 Coins! "${ch.userData.note}"`, 4.4);
+      if (mp.connected) mp.sendEvent({ type: "chest", idx });
+    }
+  });
 
   // Relic Pickups + Multi-Stage Quest Progression Logic
   worldProps.relics.forEach((r, idx) => {
@@ -1438,7 +1653,9 @@ function animate() {
       triggerProposalScene();
     }
 
-    if (partnerFollowing) {
+    if (ridingMode) {
+      if (pd.isGLB) pd.updateAnim(dt, false, false, false, false, "sit");
+    } else if (partnerFollowing) {
       const sideX = Math.cos(player.rotation.y) * 2.15;
       const sideZ = -Math.sin(player.rotation.y) * 2.15;
       const tx = player.position.x + sideX;
