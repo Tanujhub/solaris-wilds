@@ -20,6 +20,7 @@ html, body {
   width: 100%;
   height: 100%;
   overflow: hidden;
+  overscroll-behavior: none;
   background: var(--bg);
   color: var(--text);
   font-family: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
@@ -473,6 +474,80 @@ html, body {
   pointer-events: auto;
   z-index: 32;
 }
+
+.style-drawer {
+  position: absolute;
+  top: 52px;
+  right: 12px;
+  width: min(330px, 88vw);
+  max-height: calc(100vh - 76px);
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 12px;
+  border-radius: 16px;
+  background: var(--glass);
+  border: 1px solid var(--glass-border);
+  backdrop-filter: blur(16px);
+  pointer-events: auto;
+  z-index: 35;
+  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.45);
+}
+.style-head {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  justify-content: space-between;
+}
+.style-title { font-size: 12px; font-weight: 700; color: #fff; }
+.style-tabs { display: flex; gap: 4px; }
+.style-tab, .style-pill, .preset-chip, .acc-chip {
+  background: rgba(255, 255, 255, 0.08);
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  color: #e2e8f0;
+  font-size: 10px;
+  font-weight: 600;
+  padding: 4px 8px;
+  border-radius: 999px;
+  cursor: pointer;
+}
+.style-tab.active, .style-pill.active, .preset-chip.active, .acc-chip.active {
+  background: rgba(244, 114, 182, 0.3);
+  border-color: rgba(244, 114, 182, 0.8);
+  color: #fff;
+}
+.style-close {
+  background: transparent;
+  border: none;
+  color: #cbd5e1;
+  font-size: 14px;
+  cursor: pointer;
+  padding: 0 4px;
+}
+.style-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 5px;
+}
+.style-label {
+  width: 42px;
+  font-size: 10px;
+  font-weight: 600;
+  color: #94a3b8;
+  text-transform: uppercase;
+}
+.swatch-group { display: flex; flex-wrap: wrap; gap: 5px; }
+.swatch {
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  border: 2px solid rgba(255, 255, 255, 0.25);
+  cursor: pointer;
+  transition: transform 0.12s;
+}
+.swatch.active { border-color: #fff; transform: scale(1.18); box-shadow: 0 0 8px rgba(255, 255, 255, 0.65); }
 
 .picker-drawer {
   position: absolute;
@@ -1067,7 +1142,8 @@ html, body {
   .touch-btn.mini, .touch-btn.heart-btn { width: 46px; height: 46px; font-size: 10px; }
 
   #bars-wrap { bottom: 12px; width: 180px; }
-  .chat-drawer,   .chat-drawer, .picker-drawer { bottom: 62px; }
+  .chat-drawer, .picker-drawer { bottom: 62px; }
+  .style-drawer { top: 42px; width: min(300px, 78vw); max-height: calc(100vh - 54px); padding: 9px; gap: 6px; }
 }
 
 /* Mobile Touch Controls */
@@ -1094,6 +1170,8 @@ html, body {
   height: 126px;
   pointer-events: auto;
   touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
 }
 
 #joystick-base {

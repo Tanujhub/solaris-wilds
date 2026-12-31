@@ -144,6 +144,7 @@
       <button id="lantern-btn" class="icon-btn" title="Release Sky Lantern (L)">🏮</button>
       <button id="firework-btn" class="icon-btn" title="Launch Fireworks (G)">🎆</button>
       <button id="cam-btn" class="icon-btn" title="Switch Camera: TPP / Close / FPP (V)">📷 TPP</button>
+      <button id="style-toggle-btn" class="icon-btn" title="Character, Dress & Look">👗 Style</button>
       <button id="pose-toggle-btn" class="icon-btn" title="Poses">🎭 Pose</button>
       <button id="world-toggle-btn" class="icon-btn" title="Switch Romantic World">🗺 Worlds</button>
       <button id="menu-toggle-btn" class="icon-btn" title="More Tools">☰</button>
@@ -209,6 +210,61 @@
     <!-- Projected 3D Floating Name Tag & Speech Bubble for Partner -->
     <div id="partner-tag" class="partner-tag hidden"></div>
     <div id="partner-bubble" class="partner-bubble hidden"></div>
+
+    <!-- Character Switch, Dress & Look Customizer Drawer -->
+    <div id="style-drawer" class="style-drawer hidden">
+      <div class="style-head">
+        <span class="style-title">👗 Character &amp; Wardrobe</span>
+        <div class="style-tabs">
+          <button type="button" class="style-tab active" data-target="player">Me</button>
+          <button type="button" class="style-tab" data-target="partner">Partner</button>
+        </div>
+        <button type="button" id="close-style-btn" class="style-close">✕</button>
+      </div>
+      <div class="style-row">
+        <span class="style-label">Model</span>
+        <button type="button" class="style-pill" id="style-boy-btn">👦 Boy</button>
+        <button type="button" class="style-pill" id="style-girl-btn">👧 Girl</button>
+      </div>
+      <div class="style-row">
+        <span class="style-label">Dress</span>
+        <button type="button" class="preset-chip" data-preset="casual">Casual</button>
+        <button type="button" class="preset-chip" data-preset="romance">Romance</button>
+        <button type="button" class="preset-chip" data-preset="royal">Royal</button>
+        <button type="button" class="preset-chip" data-preset="sage">Sage</button>
+        <button type="button" class="preset-chip" data-preset="sunset">Sunset</button>
+        <button type="button" class="preset-chip" data-preset="noir">Noir</button>
+      </div>
+      <div class="style-row">
+        <span class="style-label">Top</span>
+        <div class="swatch-group" id="sw-top"></div>
+      </div>
+      <div class="style-row">
+        <span class="style-label">Pants</span>
+        <div class="swatch-group" id="sw-bottom"></div>
+      </div>
+      <div class="style-row">
+        <span class="style-label">Hair</span>
+        <div class="swatch-group" id="sw-hair"></div>
+      </div>
+      <div class="style-row">
+        <span class="style-label">Shoes</span>
+        <div class="swatch-group" id="sw-shoes"></div>
+      </div>
+      <div class="style-row">
+        <span class="style-label">Skin</span>
+        <div class="swatch-group" id="sw-skin"></div>
+      </div>
+      <div class="style-row">
+        <span class="style-label">Style</span>
+        <button type="button" class="acc-chip active" data-acc="none">None</button>
+        <button type="button" class="acc-chip" data-acc="flower_crown">🌸 Crown</button>
+        <button type="button" class="acc-chip" data-acc="sun_hat">👒 Hat</button>
+        <button type="button" class="acc-chip" data-acc="cap">🧢 Cap</button>
+        <button type="button" class="acc-chip" data-acc="shades">🕶 Shades</button>
+        <button type="button" class="acc-chip" data-acc="scarf">🧣 Scarf</button>
+      </div>
+    </div>
 
     <!-- Compact Pose Picker Bar (8 Poses!) -->
     <div id="pose-drawer" class="picker-drawer hidden">

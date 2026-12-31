@@ -341,6 +341,47 @@ export function createPineFrondTexture() {
   return tex;
 }
 
+// Alpha-masked woodland fern frond texture (soft feathered pinnae, natural olive forest green!)
+export function createFernTexture() {
+  const { c, ctx } = makeCanvas(256, 256);
+  const rand = mulberry32(909);
+  ctx.clearRect(0, 0, 256, 256);
+
+  // Central curved rachis stem
+  ctx.strokeStyle = "#3f5928";
+  ctx.lineWidth = 4;
+  ctx.lineCap = "round";
+  ctx.beginPath();
+  ctx.moveTo(128, 248);
+  ctx.quadraticCurveTo(122, 130, 128, 16);
+  ctx.stroke();
+
+  // Alternating tapered fern leaflets (pinnae)
+  for (let i = 0; i < 16; i++) {
+    const t = i / 15;
+    const y = 230 - t * 204;
+    const span = Math.sin(Math.pow(t, 0.72) * Math.PI) * 86 + (1 - t) * 14;
+    const shade = Math.floor(rand() * 26);
+    ctx.fillStyle = `rgb(${46 + shade}, ${76 + Math.floor(shade * 1.3)}, ${32 + Math.floor(shade * 0.7)})`;
+    [-1, 1].forEach((side) => {
+      const ang = side * (0.35 + t * 0.25);
+      ctx.save();
+      ctx.translate(128, y);
+      ctx.rotate(ang);
+      ctx.beginPath();
+      ctx.moveTo(0, 0);
+      ctx.quadraticCurveTo(side * span * 0.45, -10, side * span, -2);
+      ctx.quadraticCurveTo(side * span * 0.45, 9, 0, 3);
+      ctx.fill();
+      ctx.restore();
+    });
+  }
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.anisotropy = 4;
+  return tex;
+}
+
 export function createSoftParticleTexture() {
   const { c, ctx } = makeCanvas(64, 64);
   const g = ctx.createRadialGradient(32, 32, 2, 32, 32, 31);

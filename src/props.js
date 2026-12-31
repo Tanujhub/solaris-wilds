@@ -19,6 +19,7 @@ import {
   createRockPBR,
   createLeafCardTexture,
   createPineFrondTexture,
+  createFernTexture,
   createSoftParticleTexture,
 } from "./textures.js";
 
@@ -362,6 +363,7 @@ export function populateWorld(scene) {
   const rockPBR = createRockPBR();
   const leafCardTex = createLeafCardTexture();
   const pineFrondTex = createPineFrondTexture();
+  const fernTex = createFernTexture();
   const softSpriteTex = createSoftParticleTexture();
 
   const clearLandmarkZones = (x, z) => {
@@ -644,6 +646,79 @@ export function populateWorld(scene) {
   reedMesh.count = rdIdx;
   scene.add(reedMesh);
 
+  // Alpha-cutout woodland fern clusters around forests & boulders (rich ground cover!)
+  const fernGeo = new THREE.PlaneGeometry(1.5, 1.35);
+  fernGeo.translate(0, 0.52, 0);
+  const fernMat = new THREE.MeshStandardMaterial({
+    map: fernTex,
+    alphaTest: 0.38,
+    side: THREE.DoubleSide,
+    roughness: 0.85,
+  });
+  applyFoliageWindShader(fernMat, uTime, uWind, 0.08);
+  const fernDepthMat = new THREE.MeshDepthMaterial({
+    depthPacking: THREE.RGBADepthPacking,
+    map: fernTex,
+    alphaTest: 0.38,
+  });
+  const fernCount = 340;
+  const fernMesh = new THREE.InstancedMesh(fernGeo, fernMat, fernCount * 2);
+  fernMesh.customDepthMaterial = fernDepthMat;
+  fernMesh.frustumCulled = false;
+  fernMesh.receiveShadow = true;
+  let fnIdx = 0;
+  for (let i = 0; i < 2400 && fnIdx < fernCount * 2; i++) {
+    const fx = (rand() - 0.5) * 440, fz = (rand() - 0.5) * 440;
+    const fy = getTerrainHeight(fx, fz);
+    if (fy < 3.0 || fy > 24.0 || !clearLandmarkZones(fx, fz)) continue;
+    const sc = 0.72 + rand() * 0.78;
+    const baseRot = rand() * Math.PI * 2;
+    for (let k = 0; k < 2; k++) {
+      dummy.position.set(fx, fy - 0.08, fz);
+      dummy.rotation.set(0.32, baseRot + k * (Math.PI * 0.5), 0);
+      dummy.scale.setScalar(sc);
+      dummy.updateMatrix();
+      fernMesh.setMatrixAt(fnIdx++, dummy.matrix);
+    }
+  }
+  fernMesh.count = fnIdx;
+  scene.add(fernMesh);
+
+  // Coastal pebbles & river stones along beach/lagoon edge
+  const pebbleGeo = new THREE.IcosahedronGeometry(0.32, 1);
+  const pebbleMat = new THREE.MeshStandardMaterial({ color: 0x8a8376, roughness: 0.76 });
+  const pebbleCount = 200;
+  const pebbleMesh = new THREE.InstancedMesh(pebbleGeo, pebbleMat, pebbleCount);
+  let pbIdx = 0;
+  for (let i = 0; i < 2600 && pbIdx < pebbleCount; i++) {
+    const px = (rand() - 0.5) * 520, pz = (rand() - 0.5) * 520;
+    const py = getTerrainHeight(px, pz);
+    if (py < -0.1 || py > 2.4) continue;
+    dummy.position.set(px, py + 0.05, pz);
+    dummy.rotation.set(rand() * 0.4, rand() * Math.PI * 2, rand() * 0.4);
+    dummy.scale.set(0.7 + rand() * 1.4, 0.35 + rand() * 0.35, 0.7 + rand() * 1.3);
+    dummy.updateMatrix();
+    pebbleMesh.setMatrixAt(pbIdx++, dummy.matrix);
+  }
+  pebbleMesh.count = pbIdx;
+  scene.add(pebbleMesh);
+
+  // Fallen mossy woodland logs for grounded storytelling detail
+  const logGeo = new THREE.CylinderGeometry(0.26, 0.34, 4.4, 7);
+  logGeo.rotateZ(Math.PI / 2);
+  const fallenLogs = new THREE.Group();
+  for (let i = 0; i < 16; i++) {
+    const lx = (rand() - 0.5) * 320, lz = (rand() - 0.5) * 320;
+    const ly = getTerrainHeight(lx, lz);
+    if (ly < 4.5 || ly > 22 || !clearLandmarkZones(lx, lz)) continue;
+    const lg = new THREE.Mesh(logGeo, trunkMat);
+    lg.position.set(lx, ly + 0.22, lz);
+    lg.rotation.set((rand() - 0.5) * 0.08, rand() * Math.PI, (rand() - 0.5) * 0.08);
+    lg.castShadow = true; lg.receiveShadow = true;
+    fallenLogs.add(lg);
+  }
+  scene.add(fallenLogs);
+
   // --- 5. PHOTOREAL SCULPTED STRATIFIED BOULDERS (+ SOLID COLLIDERS!) ---
   const rockSpots = poissonScatter(rand, 220, 3600, 720, 10.5, (x, z, y) => {
     if (y < -0.6 || y > 40 || !clearLandmarkZones(x, z)) return false;
@@ -898,14 +973,61 @@ export function populateWorld(scene) {
   wtGroup.add(wtBase, wtTop, wtFire); colliders.push({ x: WATCHTOWER_POS.x, z: WATCHTOWER_POS.z, r: 5.0 });
   scene.add(wtGroup);
 
-  // Stepping stones, wooden bridge, signpost, driftwood & seashells
+  // Stepping stones, romantic lantern posts, couple bench, village gate, wooden bridge, signpost, driftwood & seashells
   const detailsGroup = new THREE.Group();
   for (let i = 0; i < 24; i++) {
     const t = i / 23, sx = THREE.MathUtils.lerp(0, TEMPLE_POS.x + 4, t) + Math.sin(t * 7) * 6, sz = THREE.MathUtils.lerp(160, TEMPLE_POS.z + 15, t);
     const sy = getTerrainHeight(sx, sz); if (sy < 0.8) continue;
     const stone = new THREE.Mesh(new THREE.CylinderGeometry(1.15, 1.35, 0.2, 7), stoneMat);
     stone.position.set(sx, sy + 0.04, sz); stone.receiveShadow = true; detailsGroup.add(stone);
+    // Warm hanging trail lantern posts every 3rd stepping stone!
+    if (i > 0 && i < 22 && i % 3 === 0) {
+      const side = (i % 6 === 0) ? 2.4 : -2.4;
+      const lx = sx + side, lz = sz;
+      const ly = getTerrainHeight(lx, lz);
+      const post = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.1, 3.0, 6), woodMat);
+      post.position.set(lx, ly + 1.5, lz); post.castShadow = true;
+      const arm = new THREE.Mesh(new THREE.BoxGeometry(0.65, 0.08, 0.08), woodMat);
+      arm.position.set(lx - Math.sign(side) * 0.3, ly + 2.85, lz);
+      const globe = new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.36, 0.28), lanternMat);
+      globe.position.set(lx - Math.sign(side) * 0.55, ly + 2.55, lz);
+      detailsGroup.add(post, arm, globe);
+    }
   }
+  // Cozy Couple Bench beside Temple Arch overlooking the lagoon
+  const benchX = TEMPLE_POS.x + 15.5, benchZ = TEMPLE_POS.z + 9.5;
+  const benchY = getTerrainHeight(benchX, benchZ);
+  const bench = new THREE.Group();
+  bench.position.set(benchX, benchY, benchZ);
+  bench.rotation.y = 0.5;
+  const bSeat = new THREE.Mesh(new THREE.BoxGeometry(2.8, 0.14, 0.72), woodMat); bSeat.position.y = 0.58; bSeat.castShadow = true;
+  const bBack = new THREE.Mesh(new THREE.BoxGeometry(2.8, 0.62, 0.1), woodMat); bBack.position.set(0, 0.98, -0.31); bBack.rotation.x = -0.14;
+  [-1.1, 1.1].forEach((bx) => {
+    const leg = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.58, 0.65), darkMetal); leg.position.set(bx, 0.29, 0);
+    bench.add(leg);
+  });
+  bench.add(bSeat, bBack);
+  detailsGroup.add(bench);
+
+  // Harbor Village wooden entrance archway & rail fence
+  const gateX = VILLAGE_POS.x, gateZ = VILLAGE_POS.z + 32;
+  const gateY = getTerrainHeight(gateX, gateZ);
+  [-3.2, 3.2].forEach((gx) => {
+    const gp = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.26, 4.8, 7), woodMat);
+    gp.position.set(gateX + gx, gateY + 2.4, gateZ); gp.castShadow = true; detailsGroup.add(gp);
+    for (let f = 1; f <= 2; f++) {
+      const fp = new THREE.Mesh(new THREE.CylinderGeometry(0.12, 0.14, 1.4, 6), woodMat);
+      fp.position.set(gateX + gx + Math.sign(gx) * f * 2.8, getTerrainHeight(gateX + gx + Math.sign(gx) * f * 2.8, gateZ) + 0.7, gateZ);
+      detailsGroup.add(fp);
+    }
+    const rail = new THREE.Mesh(new THREE.BoxGeometry(5.6, 0.14, 0.14), woodMat);
+    rail.position.set(gateX + gx + Math.sign(gx) * 2.8, gateY + 1.0, gateZ);
+    detailsGroup.add(rail);
+  });
+  const crossbar = new THREE.Mesh(new THREE.BoxGeometry(7.6, 0.36, 0.36), woodMat);
+  crossbar.position.set(gateX, gateY + 4.55, gateZ); detailsGroup.add(crossbar);
+  const gLampL = new THREE.Mesh(new THREE.BoxGeometry(0.36, 0.42, 0.36), lanternMat); gLampL.position.set(gateX - 2.6, gateY + 4.0, gateZ);
+  const gLampR = gLampL.clone(); gLampR.position.x = gateX + 2.6; detailsGroup.add(gLampL, gLampR);
   const bridge = new THREE.Group(); bridge.position.set(7, Math.max(4.6, getTerrainHeight(7, 52) + 1.2), 52); bridge.rotation.y = 0.2;
   for (let i = -8; i <= 8; i++) {
     const pl = new THREE.Mesh(new THREE.BoxGeometry(1.3, 0.25, 4.4), woodMat);

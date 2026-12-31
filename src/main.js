@@ -21,7 +21,7 @@ import { createFootprintTexture, createSoftParticleTexture } from "./textures.js
 import { SoundEngine } from "./audio.js";
 import { MultiplayerManager } from "./multiplayer.js";
 import { createCharacterMesh, animateCharacterDetails } from "./character.js";
-import { preloadGLBCharacters, instantiateGLBCharacter } from "./glbCharacter.js";
+import { preloadGLBCharacters, instantiateGLBCharacter, LOOK_PRESETS } from "./glbCharacter.js";
 import { createBiomeWorlds } from "./biomes.js";
 import { createActivities } from "./activities.js";
 
@@ -99,6 +99,11 @@ const coopPill = document.getElementById("coop-pill");
 const chatToggleBtn = document.getElementById("chat-toggle-btn");
 const poseToggleBtn = document.getElementById("pose-toggle-btn");
 const poseDrawer = document.getElementById("pose-drawer");
+const styleToggleBtn = document.getElementById("style-toggle-btn");
+const styleDrawer = document.getElementById("style-drawer");
+const closeStyleBtn = document.getElementById("close-style-btn");
+const styleBoyBtn = document.getElementById("style-boy-btn");
+const styleGirlBtn = document.getElementById("style-girl-btn");
 const worldToggleBtn = document.getElementById("world-toggle-btn");
 const worldDrawer = document.getElementById("world-drawer");
 const chatDrawer = document.getElementById("chat-drawer");
@@ -224,8 +229,28 @@ function refreshAtmosphere() {
 refreshAtmosphere();
 
 let playerGender = "male";
+let partnerGenderOverride = null; // null = opposite of player, or "male" / "female"
 let playerName = "Aarav";
 let partnerName = "Ananya";
+const defaultLook = () => ({ ...LOOK_PRESETS.casual, accessory: "none" });
+let playerLook = defaultLook();
+let partnerLook = { ...LOOK_PRESETS.romance, accessory: "flower_crown" };
+let styleTarget = "player"; // "player" | "partner"
+try {
+  const saved = JSON.parse(localStorage.getItem("solaris_looks_v1") || "null");
+  if (saved) {
+    if (saved.playerLook) playerLook = { ...defaultLook(), ...saved.playerLook };
+    if (saved.partnerLook) partnerLook = { ...defaultLook(), ...saved.partnerLook };
+    if (saved.playerGender) playerGender = saved.playerGender;
+    if (saved.partnerGenderOverride) partnerGenderOverride = saved.partnerGenderOverride;
+  }
+} catch { /* ignore storage errors */ }
+function saveLooks() {
+  try {
+    localStorage.setItem("solaris_looks_v1", JSON.stringify({ playerLook, partnerLook, playerGender, partnerGenderOverride }));
+  } catch { /* ignore */ }
+}
+
 let player = createCharacterMesh("male", false);
 let partner = createCharacterMesh("female", true);
 const spawnX = 0, spawnZ = 164;
@@ -238,7 +263,7 @@ scene.add(player, partner);
 let glbReady = false;
 function buildChar(gender, isPartner) {
   if (glbReady) {
-    const glb = instantiateGLBCharacter(gender, isPartner);
+    const glb = instantiateGLBCharacter(gender, isPartner, isPartner ? partnerLook : playerLook);
     if (glb) return glb;
   }
   return createCharacterMesh(gender, isPartner);
@@ -307,15 +332,21 @@ function rebuildCoupleCharacters() {
   const oldPPos = player.position.clone();
   const oldPRot = player.rotation.y;
   const oldPartPos = partner.position.clone();
+  const oldPartRot = partner.rotation.y;
+  const oldPose = player.userData.getPose ? player.userData.getPose() : "normal";
   scene.remove(player, partner);
 
-  const partnerGender = remoteGenderSynced || (playerGender === "male" ? "female" : "male");
+  const partnerGender = remoteGenderSynced || partnerGenderOverride || (playerGender === "male" ? "female" : "male");
   player = buildChar(playerGender, false);
   partner = buildChar(partnerGender, true);
   player.position.copy(oldPPos);
   player.rotation.y = oldPRot;
   player.visible = !firstPerson;
+  if (player.userData.setPose) player.userData.setPose(oldPose);
+  if (player.userData.applyLook) player.userData.applyLook(playerLook);
   partner.position.copy(oldPartPos);
+  partner.rotation.y = oldPartRot;
+  if (partner.userData.applyLook) partner.userData.applyLook(partnerLook);
   scene.add(player, partner);
 }
 
@@ -744,6 +775,9 @@ const mp = new MultiplayerManager({
       switchBiomeWorld(msg.biome, true);
     } else if (msg.type === "pose" && msg.pose) {
       if (partner.userData && partner.userData.setPose) partner.userData.setPose(msg.pose);
+    } else if (msg.type === "look" && msg.look) {
+      partnerLook = { ...defaultLook(), ...msg.look };
+      if (partner.userData && partner.userData.applyLook) partner.userData.applyLook(partnerLook);
     } else if (msg.type === "lantern") {
       launchWishLantern(true, msg.x, msg.y, msg.z);
     } else if (msg.type === "firework") {
@@ -849,8 +883,17 @@ function triggerProposalScene(fromRemote = false) {
   proposalTriggered = true;
   proposalOpen = true;
   templeIgnited = true;
-  partner.userData.proposalRing.visible = true;
-  partner.lookAt(player.position.x, partner.position.y, player.position.z);
+  // Cleanly position partner facing player 2.6m away so bodies never clip/glitch!
+  const dx = partner.position.x - player.position.x;
+  const dz = partner.position.z - player.position.z;
+  const dist = Math.hypot(dx, dz) || 1;
+  if (dist < 2.3 || dist > 4.2) {
+    partner.position.x = player.position.x + (dx / dist) * 2.65;
+    partner.position.z = player.position.z + (dz / dist) * 2.65;
+    partner.position.y = Math.max(WATER_LEVEL + 0.5, getWalkHeight(partner.position.x, partner.position.z));
+  }
+  partner.rotation.y = Math.atan2(player.position.x - partner.position.x, player.position.z - partner.position.z);
+  if (partner.userData.proposalRing) partner.userData.proposalRing.visible = true;
   spawnHeartBurst(partner.position.x, partner.position.y, partner.position.z);
   sound.playRomanticMelody();
   proposalTitle.textContent = `${playerName}, Will You Be Mine?`;
@@ -882,11 +925,11 @@ function sendLoveEmote() {
     mp.sendEvent({ type: "heart" });
     showToast(`♥ Sent a live heart to ${partnerName}!`, 2.0);
   } else if (partnerFollowing) {
-    const sideX = Math.cos(camYaw) * 1.35;
-    const sideZ = -Math.sin(camYaw) * 1.35;
-    partner.position.x = THREE.MathUtils.lerp(partner.position.x, player.position.x + sideX, 0.72);
-    partner.position.z = THREE.MathUtils.lerp(partner.position.z, player.position.z + sideZ, 0.72);
-    showToast(`♥ Holding hands with ${partnerName}!`, 2.0);
+    const sideX = Math.cos(camYaw) * 1.9;
+    const sideZ = -Math.sin(camYaw) * 1.9;
+    partner.position.x = THREE.MathUtils.lerp(partner.position.x, player.position.x + sideX, 0.5);
+    partner.position.z = THREE.MathUtils.lerp(partner.position.z, player.position.z + sideZ, 0.5);
+    showToast(`♥ Walking beside ${partnerName}!`, 2.0);
   } else {
     showToast(`♥ Sent a heart to ${partnerName} at Temple Arch!`, 2.2);
   }
@@ -1026,19 +1069,123 @@ fireworkBtn.addEventListener("click", () => launchFireworkShow(false));
 menuToggleBtn.addEventListener("click", () => {
   const show = toolsDrawer.classList.contains("hidden");
   toolsDrawer.classList.toggle("hidden", !show);
-  if (show) { poseDrawer.classList.add("hidden"); worldDrawer.classList.add("hidden"); chatDrawer.classList.add("hidden"); chatOpen = false; }
+  if (show) { poseDrawer.classList.add("hidden"); styleDrawer.classList.add("hidden"); worldDrawer.classList.add("hidden"); chatDrawer.classList.add("hidden"); chatOpen = false; }
 });
 tpPartnerBtn.addEventListener("click", teleportToPartner);
 photoBtn.addEventListener("click", snapCouplePostcard);
 poseToggleBtn.addEventListener("click", () => {
   const show = poseDrawer.classList.contains("hidden");
   poseDrawer.classList.toggle("hidden", !show);
-  if (show) { worldDrawer.classList.add("hidden"); chatDrawer.classList.add("hidden"); chatOpen = false; }
+  if (show) { worldDrawer.classList.add("hidden"); styleDrawer.classList.add("hidden"); chatDrawer.classList.add("hidden"); chatOpen = false; }
 });
 worldToggleBtn.addEventListener("click", () => {
   const show = worldDrawer.classList.contains("hidden");
   worldDrawer.classList.toggle("hidden", !show);
-  if (show) { poseDrawer.classList.add("hidden"); chatDrawer.classList.add("hidden"); chatOpen = false; }
+  if (show) { poseDrawer.classList.add("hidden"); styleDrawer.classList.add("hidden"); chatDrawer.classList.add("hidden"); chatOpen = false; }
+});
+
+// --- Character Switch, Dress & Look Customizer Wiring ---
+const SWATCH_PALETTES = {
+  top: ["#ffffff", "#e05678", "#3b6fd8", "#588157", "#e08e45", "#2d3138", "#9b5de5", "#e63946"],
+  bottom: ["#ffffff", "#273047", "#3d3530", "#5c4d3e", "#1d1f24", "#4a6fa5", "#7f5539"],
+  hair: ["#ffffff", "#16161a", "#3d261c", "#6c482a", "#b07d4a", "#c95b48", "#3b6fd8"],
+  shoes: ["#ffffff", "#1f2329", "#7b4b2a", "#c8b6a6", "#e05678", "#3b6fd8"],
+  skin: ["#ffffff", "#fce4d6", "#f2ccb0", "#dfae86", "#bd835b", "#8a5638"],
+};
+const activeLookObj = () => (styleTarget === "partner" ? partnerLook : playerLook);
+const activeCharObj = () => (styleTarget === "partner" ? partner : player);
+
+function refreshStyleUI() {
+  const lk = activeLookObj();
+  const isPart = styleTarget === "partner";
+  const g = isPart ? (partnerGenderOverride || (playerGender === "male" ? "female" : "male")) : playerGender;
+  styleBoyBtn.classList.toggle("active", g === "male");
+  styleGirlBtn.classList.toggle("active", g === "female");
+  document.querySelectorAll(".style-tab").forEach((b) => b.classList.toggle("active", b.dataset.target === styleTarget));
+  document.querySelectorAll(".acc-chip").forEach((b) => b.classList.toggle("active", b.dataset.acc === (lk.accessory || "none")));
+  Object.keys(SWATCH_PALETTES).forEach((key) => {
+    const wrap = document.getElementById(`sw-${key}`);
+    if (!wrap) return;
+    wrap.querySelectorAll(".swatch").forEach((el) => {
+      const cur = key === "top" && g === "female" ? (lk.dressTint || lk.top) : lk[key];
+      el.classList.toggle("active", (cur || "#ffffff").toLowerCase() === el.dataset.color.toLowerCase());
+    });
+  });
+}
+
+function applyAndSaveCurrentLook() {
+  const ch = activeCharObj();
+  const lk = activeLookObj();
+  if (ch && ch.userData && ch.userData.applyLook) ch.userData.applyLook(lk);
+  saveLooks();
+  refreshStyleUI();
+  if (styleTarget === "player" && mp.connected) {
+    mp.sendEvent({ type: "look", look: playerLook });
+  }
+}
+
+Object.keys(SWATCH_PALETTES).forEach((key) => {
+  const wrap = document.getElementById(`sw-${key}`);
+  if (!wrap) return;
+  SWATCH_PALETTES[key].forEach((hex) => {
+    const s = document.createElement("button");
+    s.type = "button";
+    s.className = "swatch";
+    s.style.background = hex;
+    s.dataset.color = hex;
+    s.addEventListener("click", () => {
+      const lk = activeLookObj();
+      lk[key] = hex;
+      if (key === "top") lk.dressTint = hex;
+      applyAndSaveCurrentLook();
+    });
+    wrap.appendChild(s);
+  });
+});
+
+styleToggleBtn.addEventListener("click", () => {
+  const show = styleDrawer.classList.contains("hidden");
+  styleDrawer.classList.toggle("hidden", !show);
+  if (show) {
+    poseDrawer.classList.add("hidden");
+    worldDrawer.classList.add("hidden");
+    toolsDrawer.classList.add("hidden");
+    chatDrawer.classList.add("hidden");
+    chatOpen = false;
+    refreshStyleUI();
+  }
+});
+closeStyleBtn.addEventListener("click", () => styleDrawer.classList.add("hidden"));
+document.querySelectorAll(".style-tab").forEach((btn) => {
+  btn.addEventListener("click", () => { styleTarget = btn.dataset.target; refreshStyleUI(); });
+});
+styleBoyBtn.addEventListener("click", () => {
+  if (styleTarget === "partner") partnerGenderOverride = "male";
+  else playerGender = "male";
+  saveLooks(); rebuildCoupleCharacters(); refreshStyleUI();
+  showToast(`Switched ${styleTarget === "partner" ? partnerName : playerName} to Boy model`, 1.8);
+});
+styleGirlBtn.addEventListener("click", () => {
+  if (styleTarget === "partner") partnerGenderOverride = "female";
+  else playerGender = "female";
+  saveLooks(); rebuildCoupleCharacters(); refreshStyleUI();
+  showToast(`Switched ${styleTarget === "partner" ? partnerName : playerName} to Girl model`, 1.8);
+});
+document.querySelectorAll(".preset-chip").forEach((btn) => {
+  btn.addEventListener("click", () => {
+    const p = LOOK_PRESETS[btn.dataset.preset];
+    if (!p) return;
+    const lk = activeLookObj();
+    Object.assign(lk, p);
+    applyAndSaveCurrentLook();
+    showToast(`Applied ${btn.textContent} outfit!`, 1.6);
+  });
+});
+document.querySelectorAll(".acc-chip").forEach((btn) => {
+  btn.addEventListener("click", () => {
+    activeLookObj().accessory = btn.dataset.acc;
+    applyAndSaveCurrentLook();
+  });
 });
 document.querySelectorAll(".pose-btn").forEach((btn) => {
   btn.addEventListener("click", () => {
@@ -1125,40 +1272,76 @@ window.addEventListener("keydown", (e) => {
 });
 window.addEventListener("keyup", (e) => { keys[e.code] = false; });
 
-let dragging = false, lastX = 0, lastY = 0;
-canvas.addEventListener("pointerdown", (e) => { dragging = true; lastX = e.clientX; lastY = e.clientY; });
-window.addEventListener("pointermove", (e) => {
-  if (!dragging || !gameStarted || mapOpen) return;
-  const dx = e.clientX - lastX, dy = e.clientY - lastY;
-  lastX = e.clientX; lastY = e.clientY;
-  camYaw -= dx * 0.0052;
-  camPitch = THREE.MathUtils.clamp(camPitch + dy * 0.0042, -0.35, 1.05);
+// Strict per-pointer camera drag (fixes multi-touch screen whipping when using joystick!)
+let camPointerId = null, lastX = 0, lastY = 0;
+canvas.addEventListener("pointerdown", (e) => {
+  if (e.target !== canvas || camPointerId !== null) return;
+  camPointerId = e.pointerId;
+  lastX = e.clientX;
+  lastY = e.clientY;
 });
-window.addEventListener("pointerup", () => { dragging = false; });
+window.addEventListener("pointermove", (e) => {
+  if (e.pointerId !== camPointerId || !gameStarted || mapOpen) return;
+  const dx = THREE.MathUtils.clamp(e.clientX - lastX, -55, 55);
+  const dy = THREE.MathUtils.clamp(e.clientY - lastY, -55, 55);
+  lastX = e.clientX;
+  lastY = e.clientY;
+  camYaw -= dx * 0.0046;
+  camPitch = THREE.MathUtils.clamp(camPitch + dy * 0.0038, -0.35, 1.05);
+});
+const endCamDrag = (e) => { if (e.pointerId === camPointerId) camPointerId = null; };
+window.addEventListener("pointerup", endCamDrag);
+window.addEventListener("pointercancel", endCamDrag);
 
 const joyZone = document.getElementById("joystick-zone");
 const joyKnob = document.getElementById("joystick-knob");
 let joyVec = { x: 0, y: 0 }, joyActiveId = null, touchJump = false;
 
+joyZone.addEventListener("pointerdown", (e) => e.stopPropagation());
+joyZone.addEventListener("pointermove", (e) => e.stopPropagation());
 joyZone.addEventListener("touchstart", (e) => {
-  e.preventDefault(); joyActiveId = e.changedTouches[0].identifier; updateJoystick(e.changedTouches[0]);
+  e.preventDefault();
+  e.stopPropagation();
+  if (joyActiveId !== null) return;
+  const t = e.changedTouches[0];
+  joyActiveId = t.identifier;
+  updateJoystick(t);
 }, { passive: false });
 joyZone.addEventListener("touchmove", (e) => {
   e.preventDefault();
+  e.stopPropagation();
   for (const t of e.changedTouches) if (t.identifier === joyActiveId) updateJoystick(t);
 }, { passive: false });
-const resetJoy = () => { joyActiveId = null; joyVec = { x: 0, y: 0 }; joyKnob.style.transform = `translate(0px, 0px)`; };
-joyZone.addEventListener("touchend", resetJoy);
-joyZone.addEventListener("touchcancel", resetJoy);
+const resetJoyIfMatch = (e) => {
+  for (const t of e.changedTouches) {
+    if (t.identifier === joyActiveId) {
+      joyActiveId = null;
+      joyVec = { x: 0, y: 0 };
+      joyKnob.style.transform = `translate(0px, 0px)`;
+    }
+  }
+};
+joyZone.addEventListener("touchend", resetJoyIfMatch);
+joyZone.addEventListener("touchcancel", resetJoyIfMatch);
 
 function updateJoystick(t) {
   const rect = joyZone.getBoundingClientRect();
   let dx = t.clientX - (rect.left + rect.width / 2);
   let dy = t.clientY - (rect.top + rect.height / 2);
+  const maxR = Math.max(36, rect.width * 0.36);
   const dist = Math.hypot(dx, dy);
-  if (dist > 42) { dx = (dx / dist) * 42; dy = (dy / dist) * 42; }
+  if (dist > maxR) { dx = (dx / dist) * maxR; dy = (dy / dist) * maxR; }
   joyKnob.style.transform = `translate(${dx}px, ${dy}px)`;
-  joyVec.x = dx / 42; joyVec.y = dy / 42;
+  const nx = dx / maxR, ny = dy / maxR;
+  const mag = Math.hypot(nx, ny);
+  // Deadzone + smooth progressive curve so thumb jitter never shakes the screen!
+  if (mag < 0.12) {
+    joyVec.x = 0; joyVec.y = 0;
+  } else {
+    const smooth = (mag - 0.12) / 0.88;
+    joyVec.x = (nx / mag) * smooth;
+    joyVec.y = (ny / mag) * smooth;
+  }
 }
 
 // Reliable RUN toggle (works on BOTH single tap on mobile AND click on desktop!)
@@ -1555,11 +1738,11 @@ function animate() {
     camera.updateProjectionMatrix();
   }
 
-  // Camera follow (TPP / Close-Up Over-Shoulder / FPP First-Person!) + head bob + landing shake
-  const shakeX = (Math.random() - 0.5) * camShake;
-  const shakeY = (Math.random() - 0.5) * camShake;
+  // Smoothly damped camera follow (exponential dt-independent smoothing — zero shaking!)
+  const shakeX = camShake > 0.005 ? (Math.random() - 0.5) * camShake : 0;
+  const shakeY = camShake > 0.005 ? (Math.random() - 0.5) * camShake : 0;
   if (cameraMode === "fpp") {
-    const bob = moving && grounded && !inDeepWater && !ridingMode ? Math.sin(elapsed * (sprinting ? 14 : 9.5)) * 0.08 : 0;
+    const bob = moving && grounded && !inDeepWater && !ridingMode ? Math.sin(elapsed * (sprinting ? 14 : 9.5)) * 0.06 : 0;
     camera.position.set(player.position.x + shakeX, player.position.y + 1.84 + bob + shakeY, player.position.z);
     camera.lookAt(
       camera.position.x - Math.sin(camYaw) * Math.cos(camPitch),
@@ -1578,13 +1761,17 @@ function animate() {
     );
     const minCamY = getWalkHeight(desired.x, desired.z) + 0.9;
     if (desired.y < minCamY) desired.y = minCamY;
-    camera.position.lerp(desired, isClose ? 0.22 : 0.16);
+    const posAlpha = 1 - Math.exp(-(isClose ? 12 : 9.5) * dt);
+    camera.position.lerp(desired, posAlpha);
     camera.position.x += shakeX; camera.position.y += shakeY;
-    camera.lookAt(
+    const targetLook = new THREE.Vector3(
       player.position.x + Math.cos(camYaw) * (isClose ? 0.25 : 0),
       player.position.y + (isClose ? 1.55 : 1.8),
       player.position.z - Math.sin(camYaw) * (isClose ? 0.25 : 0)
     );
+    if (!window._camLookTarget) window._camLookTarget = targetLook.clone();
+    window._camLookTarget.lerp(targetLook, 1 - Math.exp(-14 * dt));
+    camera.lookAt(window._camLookTarget);
   }
 
   // Healing Sunberry Pickups (restore Stamina & Breath!)
@@ -1722,48 +1909,71 @@ function animate() {
     if (ridingMode) {
       if (pd.isGLB) pd.updateAnim(dt, false, false, false, false, "sit");
     } else if (partnerFollowing) {
-      const sideX = Math.cos(player.rotation.y) * 2.15;
-      const sideZ = -Math.sin(player.rotation.y) * 2.15;
-      const tx = player.position.x + sideX;
-      const tz = player.position.z + sideZ;
-      const pdx = tx - partner.position.x;
-      const pdz = tz - partner.position.z;
-      const pDist = Math.hypot(pdx, pdz);
-      const pMoving = pDist > 0.45;
-      if (pMoving) {
-        const followSpd = Math.min(27, Math.max(8, pDist * 4.2));
-        partner.position.x += (pdx / pDist) * followSpd * dt;
-        partner.position.z += (pdz / pDist) * followSpd * dt;
-        resolveSolidCollisions(partner.position, 0.58);
-        const pRot = Math.atan2(pdx, pdz);
-        let dRot = pRot - partner.rotation.y;
+      // Natural follow with hysteresis deadband + smooth turn (ZERO orbiting/oscillation glitch!)
+      const toPX = player.position.x - partner.position.x;
+      const toPZ = player.position.z - partner.position.z;
+      const distToP = Math.hypot(toPX, toPZ);
+      const turnToward = (tx, tz, rate) => {
+        const targetRot = Math.atan2(tx - partner.position.x, tz - partner.position.z);
+        let dRot = targetRot - partner.rotation.y;
         while (dRot > Math.PI) dRot -= Math.PI * 2;
         while (dRot < -Math.PI) dRot += Math.PI * 2;
-        partner.rotation.y += dRot * Math.min(1, dt * 9);
+        partner.rotation.y += dRot * (1 - Math.exp(-rate * dt));
+      };
+      if (typeof window._partnerMoving === "undefined") window._partnerMoving = false;
+      if (distToP > 3.1) window._partnerMoving = true;
+      else if (distToP < 2.15) window._partnerMoving = false;
+
+      const pMoving = window._partnerMoving && distToP > 1.8;
+      if (pMoving) {
+        const followSpd = Math.min(25, Math.max(7.5, (distToP - 1.6) * 4.0));
+        partner.position.x += (toPX / distToP) * followSpd * dt;
+        partner.position.z += (toPZ / distToP) * followSpd * dt;
+        resolveSolidCollisions(partner.position, 0.58);
+        turnToward(player.position.x, player.position.z, 9.0);
       } else {
-        partner.lookAt(player.position.x, partner.position.y, player.position.z);
+        // Soft personal-space separation so player & girl NEVER clip/flicker inside each other!
+        if (distToP < 1.38 && distToP > 0.001) {
+          const push = (1.38 - distToP) * 0.55;
+          partner.position.x -= (toPX / distToP) * push;
+          partner.position.z -= (toPZ / distToP) * push;
+          resolveSolidCollisions(partner.position, 0.58);
+        }
+        turnToward(player.position.x, player.position.z, 5.5);
       }
       const pTerY = getWalkHeight(partner.position.x, partner.position.z);
       const pInWater = (WATER_LEVEL - pTerY) > 1.05;
       const pTargetY = pInWater ? WATER_LEVEL - 1.15 : pTerY;
-      partner.position.y = THREE.MathUtils.lerp(partner.position.y, pTargetY, Math.min(1, dt * 10));
+      partner.position.y = THREE.MathUtils.lerp(partner.position.y, pTargetY, 1 - Math.exp(-10 * dt));
       if (pd.playerLight) pd.playerLight.intensity = currentLight === "night" ? 2.6 : 0.0;
       if (pd.isGLB) {
-        pd.updateAnim(dt, pMoving, pDist > 4.5, pInWater, false);
+        pd.updateAnim(dt, pMoving, distToP > 5.0, pInWater, false);
       } else {
         pd.bodyPivot.position.y = Math.sin(elapsed * 2.2) * 0.025;
         if (pMoving) {
-          const sw = Math.sin(elapsed * (pDist > 4 ? 13 : 9)) * 0.58;
+          const sw = Math.sin(elapsed * (distToP > 4.5 ? 13 : 9)) * 0.58;
           pd.legL.rotation.x = sw; pd.legR.rotation.x = -sw;
           pd.armL.rotation.x = -sw * 0.8; pd.armR.rotation.x = sw * 0.8;
         } else {
           pd.legL.rotation.x *= 0.85; pd.legR.rotation.x *= 0.85;
           pd.armL.rotation.x *= 0.85; pd.armR.rotation.x *= 0.85;
         }
-        animateCharacterDetails(partner, elapsed, pMoving, pDist > 4.5);
+        animateCharacterDetails(partner, elapsed, pMoving, distToP > 4.5);
       }
     } else {
-      partner.lookAt(player.position.x, partner.position.y, player.position.z);
+      const targetRot = Math.atan2(player.position.x - partner.position.x, player.position.z - partner.position.z);
+      let dRot = targetRot - partner.rotation.y;
+      while (dRot > Math.PI) dRot -= Math.PI * 2;
+      while (dRot < -Math.PI) dRot += Math.PI * 2;
+      partner.rotation.y += dRot * (1 - Math.exp(-5.0 * dt));
+      // Keep personal space even before proposal
+      if (distToPlayer < 1.38 && distToPlayer > 0.001) {
+        const pdx = player.position.x - partner.position.x;
+        const pdz = player.position.z - partner.position.z;
+        const push = (1.38 - distToPlayer) * 0.5;
+        player.position.x += (pdx / distToPlayer) * push;
+        player.position.z += (pdz / distToPlayer) * push;
+      }
       if (pd.isGLB) {
         pd.updateAnim(dt, false, false, false, proposalOpen);
         if (pd.proposalRing) pd.proposalRing.visible = proposalOpen;

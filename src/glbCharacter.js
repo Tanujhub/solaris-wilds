@@ -52,7 +52,16 @@ export function preloadGLBCharacters(onProgress) {
   return loadPromise;
 }
 
-export function instantiateGLBCharacter(gender = "male", isPartner = false) {
+export const LOOK_PRESETS = {
+  casual:  { top: "#ffffff", bottom: "#ffffff", hair: "#ffffff", shoes: "#ffffff", skin: "#ffffff", dressTint: "#ffffff" },
+  romance: { top: "#e05678", bottom: "#3f2e3e", hair: "#3d261c", shoes: "#f3e8ee", skin: "#f8e3d6", dressTint: "#ffccd9" },
+  royal:   { top: "#3b6fd8", bottom: "#273047", hair: "#211c1a", shoes: "#e5e9f0", skin: "#f5decb", dressTint: "#c8dcff" },
+  sage:    { top: "#588157", bottom: "#5c4d3e", hair: "#5a3d2b", shoes: "#d6ccb8", skin: "#f3d8c4", dressTint: "#d5e8d0" },
+  sunset:  { top: "#e08e45", bottom: "#3d3530", hair: "#2b1c12", shoes: "#f2e6d0", skin: "#efd0b8", dressTint: "#ffe0b8" },
+  noir:    { top: "#2d3138", bottom: "#1d1f24", hair: "#16161a", shoes: "#d4d4d8", skin: "#f5dfd0", dressTint: "#b8bec8" },
+};
+
+export function instantiateGLBCharacter(gender = "male", isPartner = false, initialLook = null) {
   const isFemale = gender === "female";
   const src = isFemale ? cache.girl : cache.boy;
   if (!src) return null;
@@ -71,6 +80,7 @@ export function instantiateGLBCharacter(gender = "male", isPartner = false) {
   const basePosY = -scaledBox.min.y;
   model.position.y = basePosY;
 
+  const lookMats = { top: [], bottom: [], hair: [], shoes: [], skin: [], dress: [] };
   model.traverse((obj) => {
     if (obj.isMesh) {
       if (!isFemale && obj.name && /beard/i.test(obj.name)) {
@@ -82,6 +92,21 @@ export function instantiateGLBCharacter(gender = "male", isPartner = false) {
       if (obj.material) {
         obj.material = obj.material.clone();
         obj.material.envMapIntensity = 0.78;
+        const mName = (obj.material.name || "").toLowerCase();
+        const oName = (obj.name || "").toLowerCase();
+        if (isFemale) {
+          lookMats.dress.push(obj.material);
+        } else if (mName.includes("outfit_top") || oName.includes("outfit_top")) {
+          lookMats.top.push(obj.material);
+        } else if (mName.includes("outfit_bottom") || oName.includes("outfit_bottom")) {
+          lookMats.bottom.push(obj.material);
+        } else if (mName.includes("footwear") || oName.includes("footwear")) {
+          lookMats.shoes.push(obj.material);
+        } else if (mName.includes("headwear") || mName.includes("hair") || oName.includes("hair") || oName === "mesh") {
+          lookMats.hair.push(obj.material);
+        } else if (mName.includes("skin") || mName.includes("body") || oName.includes("head") || oName.includes("body")) {
+          lookMats.skin.push(obj.material);
+        }
       }
     }
   });
@@ -234,12 +259,148 @@ export function instantiateGLBCharacter(gender = "male", isPartner = false) {
   let activePose = "normal";
   let wasDancing = false;
 
+  const accGroups = {};
+  const attachAccessories = () => {
+    wrapper.updateMatrixWorld(true);
+    const headBone = bones.Head;
+    const neckBone = bones.Neck || bones.Spine1;
+    // Helper: create a wrapper group anchored to bone whose local axes match upright character meters!
+    const makeAnchor = (bone, offsetX, offsetY, offsetZ) => {
+      const ws = new THREE.Vector3();
+      bone.getWorldScale(ws);
+      const bwq = new THREE.Quaternion();
+      bone.getWorldQuaternion(bwq);
+      const anchor = new THREE.Group();
+      anchor.scale.set(1 / (ws.x || 1), 1 / (ws.y || 1), 1 / (ws.z || 1));
+      // Align anchor upright in wrapper space regardless of rig root rotation (e.g. Mixamo 90° X!)
+      anchor.quaternion.copy(bwq.invert().multiply(wrapper.getWorldQuaternion(new THREE.Quaternion())));
+      anchor.position.set(offsetX * anchor.scale.x, offsetY * anchor.scale.y, offsetZ * anchor.scale.z);
+      bone.add(anchor);
+      return anchor;
+    };
+
+    if (headBone) {
+      // Exact world-unit offset from head bone origin -> top/eyes (measured upright in meters)
+      const headWS = new THREE.Vector3();
+      headBone.getWorldScale(headWS);
+      const headAnchor = makeAnchor(headBone, 0, 0, 0);
+
+      // Flower Crown
+      const crown = new THREE.Group();
+      const band = new THREE.Mesh(
+        new THREE.TorusGeometry(0.115, 0.012, 6, 20),
+        new THREE.MeshStandardMaterial({ color: 0x3b6e35, roughness: 0.85 })
+      );
+      band.rotation.x = Math.PI / 2;
+      crown.add(band);
+      const flCols = [0xff8fab, 0xffe5ec, 0xffd166, 0xff7096, 0xffffff];
+      for (let i = 0; i < 8; i++) {
+        const a = (i / 8) * Math.PI * 2;
+        const fl = new THREE.Mesh(
+          new THREE.IcosahedronGeometry(0.025, 0),
+          new THREE.MeshStandardMaterial({ color: flCols[i % flCols.length], roughness: 0.5 })
+        );
+        fl.position.set(Math.cos(a) * 0.118, 0.01, Math.sin(a) * 0.118);
+        crown.add(fl);
+      }
+      crown.position.set(0, isFemale ? 0.165 : 0.185, 0.01);
+      crown.visible = false;
+      headAnchor.add(crown);
+      accGroups.flower_crown = crown;
+
+      // Coastal Sun Hat
+      const sunHat = new THREE.Group();
+      const brim = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.24, 0.27, 0.018, 20),
+        new THREE.MeshStandardMaterial({ color: 0xdcc492, roughness: 0.88 })
+      );
+      const top = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.11, 0.125, 0.095, 16),
+        new THREE.MeshStandardMaterial({ color: 0xd6ba82, roughness: 0.88 })
+      );
+      top.position.y = 0.05;
+      const ribbon = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.126, 0.128, 0.022, 16),
+        new THREE.MeshStandardMaterial({ color: isFemale ? 0xc94f6e : 0x2b4560, roughness: 0.65 })
+      );
+      ribbon.position.y = 0.02;
+      sunHat.add(brim, top, ribbon);
+      sunHat.position.set(0, isFemale ? 0.185 : 0.205, 0);
+      sunHat.visible = false;
+      headAnchor.add(sunHat);
+      accGroups.sun_hat = sunHat;
+
+      // Sporty Cap
+      const cap = new THREE.Group();
+      const capMat = new THREE.MeshStandardMaterial({ color: 0x283448, roughness: 0.72 });
+      const dome = new THREE.Mesh(new THREE.SphereGeometry(0.12, 14, 10, 0, Math.PI * 2, 0, Math.PI * 0.55), capMat);
+      const visor = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.012, 0.13), capMat);
+      visor.position.set(0, 0.005, 0.12);
+      visor.rotation.x = 0.12;
+      cap.add(dome, visor);
+      cap.position.set(0, isFemale ? 0.145 : 0.165, 0.01);
+      cap.visible = false;
+      headAnchor.add(cap);
+      accGroups.cap = cap;
+
+      // Stylish Aviator Shades
+      const shades = new THREE.Group();
+      const lensMat = new THREE.MeshStandardMaterial({ color: 0x11151c, metalness: 0.88, roughness: 0.12 });
+      const frameMat = new THREE.MeshStandardMaterial({ color: 0xd4af37, metalness: 0.9, roughness: 0.2 });
+      const lensL = new THREE.Mesh(new THREE.BoxGeometry(0.052, 0.032, 0.012), lensMat);
+      lensL.position.set(-0.036, 0, 0);
+      const lensR = lensL.clone(); lensR.position.x = 0.036;
+      const bridge = new THREE.Mesh(new THREE.BoxGeometry(0.025, 0.006, 0.01), frameMat);
+      shades.add(lensL, lensR, bridge);
+      shades.position.set(0, isFemale ? 0.085 : 0.095, isFemale ? 0.125 : 0.132);
+      shades.visible = false;
+      headAnchor.add(shades);
+      accGroups.shades = shades;
+    }
+    if (neckBone) {
+      const neckAnchor = makeAnchor(neckBone, 0, 0, 0);
+      const scarf = new THREE.Group();
+      const scarfMat = new THREE.MeshStandardMaterial({ color: isFemale ? 0xe05678 : 0xb54434, roughness: 0.88 });
+      const wrap = new THREE.Mesh(new THREE.TorusGeometry(0.115, 0.032, 8, 16), scarfMat);
+      wrap.rotation.x = Math.PI / 2;
+      const tail = new THREE.Mesh(new THREE.BoxGeometry(0.065, 0.28, 0.018), scarfMat);
+      tail.position.set(0.05, -0.15, 0.11);
+      tail.rotation.z = 0.12;
+      scarf.add(wrap, tail);
+      scarf.position.set(0, 0.02, 0);
+      scarf.visible = false;
+      neckAnchor.add(scarf);
+      accGroups.scarf = scarf;
+    }
+  };
+  attachAccessories();
+
+  function applyLook(look) {
+    if (!look) return;
+    if (isFemale) {
+      const hex = look.dressTint || look.top || "#ffffff";
+      lookMats.dress.forEach((m) => m.color.set(hex));
+    } else {
+      if (look.top) lookMats.top.forEach((m) => m.color.set(look.top));
+      if (look.bottom) lookMats.bottom.forEach((m) => m.color.set(look.bottom));
+      if (look.hair) lookMats.hair.forEach((m) => m.color.set(look.hair));
+      if (look.shoes) lookMats.shoes.forEach((m) => m.color.set(look.shoes));
+      if (look.skin) lookMats.skin.forEach((m) => m.color.set(look.skin));
+    }
+    const acc = look.accessory || "none";
+    Object.keys(accGroups).forEach((k) => {
+      accGroups[k].visible = k === acc;
+    });
+  }
+  if (initialLook) applyLook(initialLook);
+
   wrapper.userData = {
     isGLB: true,
     model,
     bones,
     playerLight,
     proposalRing,
+    applyLook,
     setPose(poseName) {
       activePose = poseName || "normal";
       if (danceAction) {
