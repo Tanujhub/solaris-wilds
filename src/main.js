@@ -1379,18 +1379,26 @@ function animate() {
     player.rotation.y += diff * Math.min(1, dt * 11);
   }
 
-  // Expanded 1.6km × 1.6km island boundaries & solid landmark collisions
+  // Expanded 1.6km × 1.6km island boundaries & 2-pass solid tree/rock/landmark collisions
   player.position.x = THREE.MathUtils.clamp(player.position.x, -680, 680);
   player.position.z = THREE.MathUtils.clamp(player.position.z, -680, 680);
-  for (const col of worldProps.colliders) {
-    const dx = player.position.x - col.x;
-    const dz = player.position.z - col.z;
-    const d = Math.hypot(dx, dz);
-    const minD = col.r + 0.65;
-    if (d < minD && d > 0.001) {
-      player.position.x = col.x + (dx / d) * minD;
-      player.position.z = col.z + (dz / d) * minD;
+  const resolveSolidCollisions = (pos, bodyRadius) => {
+    for (let pass = 0; pass < 2; pass++) {
+      for (const col of worldProps.colliders) {
+        const dx = pos.x - col.x;
+        const dz = pos.z - col.z;
+        const dSq = dx * dx + dz * dz;
+        const minD = col.r + bodyRadius;
+        if (dSq < minD * minD && dSq > 0.000001) {
+          const d = Math.sqrt(dSq);
+          pos.x = col.x + (dx / d) * minD;
+          pos.z = col.z + (dz / d) * minD;
+        }
+      }
     }
+  };
+  if (ridingMode !== "balloon") {
+    resolveSolidCollisions(player.position, 0.65);
   }
 
   // Check proximity to rideable Hot-Air Balloon & Boat!
@@ -1648,7 +1656,7 @@ function animate() {
         showToast("✨ Stage 2 Complete! Temple Arch Ring ignited!", 4.0);
       } else if (collectedCount === worldProps.relics.length) {
         const secs = Math.floor((performance.now() - startTimeMs) / 1000);
-        victoryTimeEl.textContent = `You gathered all 10 Solar Relics in ${Math.floor(secs / 60)}m ${secs % 60}s and restored the 1km archipelago!`;
+        victoryTimeEl.textContent = `You gathered all ${worldProps.relics.length} Solar Relics in ${Math.floor(secs / 60)}m ${secs % 60}s and restored the 1.6km archipelago!`;
         victoryOverlay.classList.remove("hidden");
       } else {
         showToast(`◆ Relic Found: ${r.userData.name} (${collectedCount}/${worldProps.relics.length})`);
@@ -1726,6 +1734,7 @@ function animate() {
         const followSpd = Math.min(27, Math.max(8, pDist * 4.2));
         partner.position.x += (pdx / pDist) * followSpd * dt;
         partner.position.z += (pdz / pDist) * followSpd * dt;
+        resolveSolidCollisions(partner.position, 0.58);
         const pRot = Math.atan2(pdx, pdz);
         let dRot = pRot - partner.rotation.y;
         while (dRot > Math.PI) dRot -= Math.PI * 2;

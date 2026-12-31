@@ -11,46 +11,46 @@ import { createTerrainDetailNormal } from "./textures.js";
 
 export const LIGHT_PRESETS = {
   morning: {
-    skyTop: 0x2268c2,
-    skyHorizon: 0xbde2f8,
-    fogColor: 0xb8dcf2,
+    skyTop: 0x3b6fa6,
+    skyHorizon: 0xcbdbe8,
+    fogColor: 0xc6d6e4,
     fogDensity: 0.00105,
-    sunColor: 0xfff5d8,
-    sunIntensity: 2.55,
-    sunPos: new THREE.Vector3(165, 138, 115),
-    hemiSky: 0x9ed2ff,
-    hemiGround: 0x4f6138,
-    hemiIntensity: 1.0,
-    waterShallow: 0x25bfb8,
-    waterDeep: 0x093f68,
-    cloudColor: 0xffffff,
-    cloudOpacity: 0.84,
+    sunColor: 0xfff0d4,
+    sunIntensity: 2.65,
+    sunPos: new THREE.Vector3(165, 132, 115),
+    hemiSky: 0xa6c4de,
+    hemiGround: 0x3a402c,
+    hemiIntensity: 0.78,
+    waterShallow: 0x2c8a8c,
+    waterDeep: 0x0d2d47,
+    cloudColor: 0xf4f6f8,
+    cloudOpacity: 0.78,
     starOpacity: 0.0,
-    exposure: 1.06,
-    shaftOpacity: 0.075,
-    bloomStrength: 0.24,
-    gradeTint: new THREE.Vector3(1.01, 1.0, 0.99),
+    exposure: 0.98,
+    shaftOpacity: 0.06,
+    bloomStrength: 0.18,
+    gradeTint: new THREE.Vector3(1.01, 0.99, 0.96),
   },
   golden: {
-    skyTop: 0x243b70,
-    skyHorizon: 0xff9e5e,
-    fogColor: 0xe39567,
-    fogDensity: 0.00135,
-    sunColor: 0xffaa58,
-    sunIntensity: 2.85,
+    skyTop: 0x263961,
+    skyHorizon: 0xe89964,
+    fogColor: 0xd0916c,
+    fogDensity: 0.00125,
+    sunColor: 0xffb36c,
+    sunIntensity: 2.65,
     sunPos: new THREE.Vector3(-215, 52, 125),
-    hemiSky: 0xffb380,
-    hemiGround: 0x473626,
-    hemiIntensity: 0.82,
-    waterShallow: 0x389c9e,
-    waterDeep: 0x0d2d4e,
-    cloudColor: 0xffcda0,
-    cloudOpacity: 0.88,
-    starOpacity: 0.24,
-    exposure: 1.1,
-    shaftOpacity: 0.125,
-    bloomStrength: 0.36,
-    gradeTint: new THREE.Vector3(1.06, 0.98, 0.92),
+    hemiSky: 0xdfb292,
+    hemiGround: 0x3b3024,
+    hemiIntensity: 0.72,
+    waterShallow: 0x2d7e82,
+    waterDeep: 0x0c2842,
+    cloudColor: 0xedc8aa,
+    cloudOpacity: 0.82,
+    starOpacity: 0.22,
+    exposure: 1.02,
+    shaftOpacity: 0.09,
+    bloomStrength: 0.24,
+    gradeTint: new THREE.Vector3(1.04, 0.99, 0.93),
   },
   night: {
     skyTop: 0x040914,
@@ -92,7 +92,7 @@ function makeMicroNoiseTex() {
   const tex = new THREE.CanvasTexture(c);
   tex.wrapS = THREE.RepeatWrapping;
   tex.wrapT = THREE.RepeatWrapping;
-  tex.repeat.set(44, 44);
+  tex.repeat.set(92, 92);
   tex.anisotropy = 4;
   return tex;
 }
@@ -439,17 +439,17 @@ export function createTerrain(scene) {
     const patch = Math.sin(x * 0.055) * Math.cos(z * 0.055) * 0.045;
     const fine = Math.sin(x * 0.19 + z * 0.13) * 0.02;
     if (y < -1.2) {
-      c.setHex(0x6e6246); // Deep seabed silt
+      c.setHex(0x574c39); // Realistic wet seabed silt
     } else if (y < 2.2) {
-      c.setHex(0xdbc38a).offsetHSL(0, -0.04, fine); // Warm coastal beach sand
+      c.setHex(0xb8a47c).offsetHSL(0, -0.08, fine); // Natural muted coastal sand
     } else if (y < 14.5) {
-      c.setHex(0x55873c).offsetHSL(patch * 0.35, 0.03, patch * 0.65 + fine); // Lush meadow
+      c.setHex(0x415a2d).offsetHSL(patch * 0.25, -0.06, patch * 0.55 + fine); // Realistic olive meadow
     } else if (y < 25.0) {
-      c.setHex(0x3f6930).offsetHSL(0, -0.05, patch * 0.5); // Highland forest floor
+      c.setHex(0x314526).offsetHSL(0, -0.08, patch * 0.45); // Natural mossy forest floor
     } else if (y < 36.5) {
-      c.setHex(0x6b6963).offsetHSL(0, 0, fine * 1.4); // Alpine granite cliff
+      c.setHex(0x5a5750).offsetHSL(0, 0, fine * 1.4); // Weathered alpine granite
     } else {
-      c.setHex(0xe8edf2); // Summit snow / limestone
+      c.setHex(0xd8dde2); // Natural summit snow
     }
 
     colors[i * 3] = c.r;
@@ -463,15 +463,16 @@ export function createTerrain(scene) {
   // Blend granite rock onto steep cliffs for realistic triplanar-like slope splatting
   const norm = geo.attributes.normal;
   const colAttr = geo.attributes.color;
+  const cliffCol = new THREE.Color(0x524e47);
   for (let i = 0; i < pos.count; i++) {
     const ny = norm.getY(i);
-    if (ny < 0.78 && pos.getY(i) > 1.8) {
-      const rockMix = Math.min(1, (0.78 - ny) * 3.4);
+    if (ny < 0.8 && pos.getY(i) > 1.8) {
+      const rockMix = Math.min(1, (0.8 - ny) * 3.6);
       colAttr.setXYZ(
         i,
-        THREE.MathUtils.lerp(colAttr.getX(i), 0.41, rockMix),
-        THREE.MathUtils.lerp(colAttr.getY(i), 0.39, rockMix),
-        THREE.MathUtils.lerp(colAttr.getZ(i), 0.36, rockMix)
+        THREE.MathUtils.lerp(colAttr.getX(i), cliffCol.r, rockMix),
+        THREE.MathUtils.lerp(colAttr.getY(i), cliffCol.g, rockMix),
+        THREE.MathUtils.lerp(colAttr.getZ(i), cliffCol.b, rockMix)
       );
     }
   }
@@ -482,9 +483,9 @@ export function createTerrain(scene) {
     vertexColors: true,
     map: makeMicroNoiseTex(),
     normalMap: createTerrainDetailNormal(),
-    normalScale: new THREE.Vector2(0.85, 0.85),
-    roughness: 0.92,
-    metalness: 0.02,
+    normalScale: new THREE.Vector2(1.15, 1.15),
+    roughness: 0.94,
+    metalness: 0.01,
   });
 
   // Inject shoreline wetness, rain gloss & valley height fog into PBR terrain shader

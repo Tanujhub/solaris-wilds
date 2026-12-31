@@ -1,9 +1,10 @@
-// Procedural PBR textures, tangent-space normal maps, roughness maps,
-// alpha-masked botanical cards, soft particle sprites & footprint decals.
+// Photorealistic procedural PBR texture suite:
+// Paired albedo (map) + tangent-space normalMap + roughnessMap + alpha-masked botanical cards!
+// Uses realistic muted earthy natural color palettes (never candy/cartoon colors).
 import * as THREE from "three";
 import { mulberry32 } from "./noise.js";
 
-function makeCanvas(w = 256, h = 256) {
+function makeCanvas(w = 512, h = 512) {
   const c = document.createElement("canvas");
   c.width = w;
   c.height = h;
@@ -20,13 +21,11 @@ function finalizeTexture(canvas, repeatX = 1, repeatY = 1, isColor = true) {
   return tex;
 }
 
-// Convert a grayscale height canvas into a real tangent-space Normal Map
-function heightToNormalTexture(heightCanvas, strength = 2.4, repeatX = 1, repeatY = 1) {
+// Convert a grayscale height canvas into a crisp tangent-space Normal Map
+function heightToNormalTexture(heightCanvas, strength = 2.8, repeatX = 1, repeatY = 1) {
   const w = heightCanvas.width;
   const h = heightCanvas.height;
-  const hCtx = heightCanvas.getContext("2d");
-  const src = hCtx.getImageData(0, 0, w, h).data;
-
+  const src = heightCanvas.getContext("2d").getImageData(0, 0, w, h).data;
   const { c, ctx } = makeCanvas(w, h);
   const out = ctx.createImageData(w, h);
   const dst = out.data;
@@ -39,24 +38,15 @@ function heightToNormalTexture(heightCanvas, strength = 2.4, repeatX = 1, repeat
 
   for (let y = 0; y < h; y++) {
     for (let x = 0; x < w; x++) {
-      const tl = sample(x - 1, y - 1);
-      const t = sample(x, y - 1);
-      const tr = sample(x + 1, y - 1);
-      const l = sample(x - 1, y);
-      const r = sample(x + 1, y);
-      const bl = sample(x - 1, y + 1);
-      const b = sample(x, y + 1);
-      const br = sample(x + 1, y + 1);
-
-      const dx = (tr + 2 * r + br - (tl + 2 * l + bl)) * strength;
-      const dy = (bl + 2 * b + br - (tl + 2 * t + tr)) * strength;
-      const dz = 1.0;
-      const invLen = 1.0 / Math.hypot(dx, dy, dz);
-
+      const dx = (sample(x + 1, y - 1) + 2 * sample(x + 1, y) + sample(x + 1, y + 1) -
+                 (sample(x - 1, y - 1) + 2 * sample(x - 1, y) + sample(x - 1, y + 1))) * strength;
+      const dy = (sample(x - 1, y + 1) + 2 * sample(x, y + 1) + sample(x + 1, y + 1) -
+                 (sample(x - 1, y - 1) + 2 * sample(x, y - 1) + sample(x + 1, y - 1))) * strength;
+      const invLen = 1.0 / Math.hypot(dx, dy, 1.0);
       const i = (y * w + x) * 4;
       dst[i] = Math.floor((-dx * invLen * 0.5 + 0.5) * 255);
       dst[i + 1] = Math.floor((-dy * invLen * 0.5 + 0.5) * 255);
-      dst[i + 2] = Math.floor((dz * invLen * 0.5 + 0.5) * 255);
+      dst[i + 2] = Math.floor((invLen * 0.5 + 0.5) * 255);
       dst[i + 3] = 255;
     }
   }
@@ -64,245 +54,243 @@ function heightToNormalTexture(heightCanvas, strength = 2.4, repeatX = 1, repeat
   return finalizeTexture(c, repeatX, repeatY, false);
 }
 
+// High-detail realistic furrowed tree bark (albedo + normal + roughness)
 export function createBarkPBR() {
-  const { c, ctx } = makeCanvas(256, 256);
-  const { c: hc, ctx: hctx } = makeCanvas(256, 256);
+  const { c, ctx } = makeCanvas(512, 512);
+  const { c: hc, ctx: hctx } = makeCanvas(512, 512);
+  const { c: rc, ctx: rctx } = makeCanvas(512, 512);
   const rand = mulberry32(101);
 
-  ctx.fillStyle = "#4b3322";
-  ctx.fillRect(0, 0, 256, 256);
-  hctx.fillStyle = "#808080";
-  hctx.fillRect(0, 0, 256, 256);
+  ctx.fillStyle = "#3a2e25"; ctx.fillRect(0, 0, 512, 512);
+  hctx.fillStyle = "#707070"; hctx.fillRect(0, 0, 512, 512);
+  rctx.fillStyle = "#e6e6e6"; rctx.fillRect(0, 0, 512, 512);
 
-  // Vertical bark ridges
-  for (let i = 0; i < 110; i++) {
-    const x = rand() * 256;
-    const w = 2 + rand() * 8;
-    const shade = 48 + Math.floor(rand() * 48);
-    ctx.fillStyle = `rgb(${shade + 22}, ${shade}, ${Math.max(12, shade - 18)})`;
-    ctx.fillRect(x, 0, w, 256);
-    const hv = 115 + Math.floor(rand() * 95);
+  // Layered coarse bark plates
+  for (let i = 0; i < 240; i++) {
+    const x = rand() * 512;
+    const y = rand() * 512;
+    const w = 6 + rand() * 18;
+    const h = 40 + rand() * 140;
+    const v = 42 + Math.floor(rand() * 38);
+    ctx.fillStyle = `rgb(${v + 16}, ${v + 8}, ${v})`;
+    ctx.fillRect(x, y, w, h);
+    const hv = 110 + Math.floor(rand() * 120);
     hctx.fillStyle = `rgb(${hv},${hv},${hv})`;
-    hctx.fillRect(x, 0, w, 256);
+    hctx.fillRect(x, y, w - 2, h);
+    const rv = 200 + Math.floor(rand() * 50);
+    rctx.fillStyle = `rgb(${rv},${rv},${rv})`;
+    rctx.fillRect(x, y, w, h);
   }
-  // Deep fissures
-  for (let i = 0; i < 85; i++) {
-    const x = rand() * 256;
-    const y = rand() * 256;
-    const h = 30 + rand() * 110;
-    ctx.fillStyle = "rgba(18, 10, 6, 0.55)";
-    ctx.fillRect(x, y, 2.5, h);
-    hctx.fillStyle = "rgba(18,18,18,0.85)";
-    hctx.fillRect(x, y, 2.5, h);
+  // Deep dark vertical bark fissures
+  for (let i = 0; i < 180; i++) {
+    let x = rand() * 512;
+    let y = rand() * 512;
+    ctx.strokeStyle = "rgba(14, 10, 7, 0.72)";
+    hctx.strokeStyle = "rgba(10, 10, 10, 0.9)";
+    ctx.lineWidth = 2 + rand() * 3;
+    hctx.lineWidth = 2.5 + rand() * 3;
+    ctx.beginPath(); hctx.beginPath();
+    ctx.moveTo(x, y); hctx.moveTo(x, y);
+    for (let s = 0; s < 6; s++) {
+      x += (rand() - 0.5) * 9;
+      y += 22 + rand() * 28;
+      ctx.lineTo(x, y); hctx.lineTo(x, y);
+    }
+    ctx.stroke(); hctx.stroke();
   }
-  // Subtle mossy patches near base/crevices
-  for (let i = 0; i < 24; i++) {
-    const x = rand() * 256;
-    const y = 140 + rand() * 116;
-    ctx.fillStyle = "rgba(62, 92, 42, 0.24)";
+  // Natural muted forest lichen/moss speckles
+  for (let i = 0; i < 42; i++) {
+    ctx.fillStyle = "rgba(62, 74, 46, 0.28)";
     ctx.beginPath();
-    ctx.ellipse(x, y, 8 + rand() * 18, 4 + rand() * 8, 0, 0, Math.PI * 2);
+    ctx.ellipse(rand() * 512, 180 + rand() * 332, 8 + rand() * 24, 5 + rand() * 12, 0, 0, Math.PI * 2);
     ctx.fill();
   }
 
   return {
-    map: finalizeTexture(c, 2, 2, true),
-    normalMap: heightToNormalTexture(hc, 2.6, 2, 2),
+    map: finalizeTexture(c, 2, 3, true),
+    normalMap: heightToNormalTexture(hc, 3.2, 2, 3),
+    roughnessMap: finalizeTexture(rc, 2, 3, false),
   };
 }
 
+// Realistic weathered stone masonry (albedo + normal + roughness)
 export function createStonePBR() {
-  const { c, ctx } = makeCanvas(256, 256);
-  const { c: hc, ctx: hctx } = makeCanvas(256, 256);
+  const { c, ctx } = makeCanvas(512, 512);
+  const { c: hc, ctx: hctx } = makeCanvas(512, 512);
+  const { c: rc, ctx: rctx } = makeCanvas(512, 512);
   const rand = mulberry32(303);
 
-  ctx.fillStyle = "#aca698";
-  ctx.fillRect(0, 0, 256, 256);
-  hctx.fillStyle = "#303030";
-  hctx.fillRect(0, 0, 256, 256);
+  ctx.fillStyle = "#888378"; ctx.fillRect(0, 0, 512, 512);
+  hctx.fillStyle = "#262626"; hctx.fillRect(0, 0, 512, 512);
+  rctx.fillStyle = "#dcdcdc"; rctx.fillRect(0, 0, 512, 512);
 
   const rows = 8;
-  const rh = 256 / rows;
+  const rh = 512 / rows;
   for (let r = 0; r < rows; r++) {
-    const offset = (r % 2) * 32;
-    for (let x = -32; x < 288; x += 64) {
-      const shade = 152 + Math.floor(rand() * 48);
-      ctx.fillStyle = `rgb(${shade}, ${shade - 4}, ${shade - 12})`;
-      ctx.fillRect(x + offset + 2, r * rh + 2, 60, rh - 4);
-
-      const hv = 175 + Math.floor(rand() * 65);
+    const off = (r % 2) * 48;
+    for (let x = -48; x < 560; x += 96) {
+      const shade = 112 + Math.floor(rand() * 44);
+      ctx.fillStyle = `rgb(${shade}, ${shade - 4}, ${shade - 10})`;
+      ctx.fillRect(x + off + 3, r * rh + 3, 90, rh - 6);
+      const hv = 165 + Math.floor(rand() * 75);
       hctx.fillStyle = `rgb(${hv},${hv},${hv})`;
-      hctx.fillRect(x + offset + 3, r * rh + 3, 58, rh - 6);
-
-      ctx.strokeStyle = "rgba(55, 52, 46, 0.55)";
-      ctx.lineWidth = 2.5;
-      ctx.strokeRect(x + offset + 1, r * rh + 1, 62, rh - 2);
+      hctx.fillRect(x + off + 4, r * rh + 4, 88, rh - 8);
+      const rv = 180 + Math.floor(rand() * 65);
+      rctx.fillStyle = `rgb(${rv},${rv},${rv})`;
+      rctx.fillRect(x + off + 3, r * rh + 3, 90, rh - 6);
     }
   }
-  // Weathering pits & moss specks
-  for (let i = 0; i < 1400; i++) {
-    const x = rand() * 256;
-    const y = rand() * 256;
-    const light = rand() > 0.5;
-    ctx.fillStyle = light ? "rgba(255,255,255,0.08)" : "rgba(38,36,32,0.14)";
+  // Fine grit & weathering cracks
+  for (let i = 0; i < 3600; i++) {
+    const x = rand() * 512, y = rand() * 512;
+    const l = rand() > 0.5;
+    ctx.fillStyle = l ? "rgba(255,255,255,0.06)" : "rgba(25,22,18,0.14)";
     ctx.fillRect(x, y, 2, 2);
-    hctx.fillStyle = light ? "rgba(240,240,240,0.15)" : "rgba(20,20,20,0.2)";
-    hctx.fillRect(x, y, 2, 2);
   }
-  for (let i = 0; i < 20; i++) {
-    ctx.fillStyle = "rgba(68, 96, 48, 0.22)";
-    ctx.beginPath();
-    ctx.ellipse(rand() * 256, rand() * 256, 6 + rand() * 14, 4 + rand() * 9, rand(), 0, Math.PI * 2);
-    ctx.fill();
-  }
-
   return {
     map: finalizeTexture(c, 3, 2, true),
-    normalMap: heightToNormalTexture(hc, 2.8, 3, 2),
+    normalMap: heightToNormalTexture(hc, 3.0, 3, 2),
+    roughnessMap: finalizeTexture(rc, 3, 2, false),
   };
 }
 
+// Weathered timber planks (albedo + normal)
 export function createWoodPBR() {
-  const { c, ctx } = makeCanvas(256, 256);
-  const { c: hc, ctx: hctx } = makeCanvas(256, 256);
+  const { c, ctx } = makeCanvas(512, 512);
+  const { c: hc, ctx: hctx } = makeCanvas(512, 512);
   const rand = mulberry32(404);
+  ctx.fillStyle = "#4f3a29"; ctx.fillRect(0, 0, 512, 512);
+  hctx.fillStyle = "#888888"; hctx.fillRect(0, 0, 512, 512);
 
-  ctx.fillStyle = "#6c4b32";
-  ctx.fillRect(0, 0, 256, 256);
-  hctx.fillStyle = "#909090";
-  hctx.fillRect(0, 0, 256, 256);
-
-  for (let y = 0; y < 256; y += 32) {
-    const tone = 92 + Math.floor(rand() * 34);
-    ctx.fillStyle = `rgb(${tone + 20}, ${tone - 5}, ${tone - 26})`;
-    ctx.fillRect(0, y + 1, 256, 30);
-
-    const baseH = 160 + Math.floor(rand() * 30);
-    hctx.fillStyle = `rgb(${baseH},${baseH},${baseH})`;
-    hctx.fillRect(0, y + 2, 256, 28);
-
-    // Fine wood grain
-    for (let g = 0; g < 22; g++) {
-      const gx = rand() * 256;
-      const gy = y + rand() * 28;
-      const gw = 28 + rand() * 75;
-      ctx.fillStyle = "rgba(40, 22, 10, 0.22)";
-      ctx.fillRect(gx, gy, gw, 1.4);
-      hctx.fillStyle = "rgba(80, 80, 80, 0.28)";
-      hctx.fillRect(gx, gy, gw, 1.2);
+  for (let y = 0; y < 512; y += 64) {
+    const t = 68 + Math.floor(rand() * 28);
+    ctx.fillStyle = `rgb(${t + 16}, ${t}, ${t - 16})`;
+    ctx.fillRect(0, y + 2, 512, 60);
+    hctx.fillStyle = "#b8b8b8"; hctx.fillRect(0, y + 3, 512, 58);
+    for (let g = 0; g < 48; g++) {
+      const gx = rand() * 512, gy = y + rand() * 58, gw = 40 + rand() * 140;
+      ctx.fillStyle = "rgba(28,16,8,0.22)";
+      ctx.fillRect(gx, gy, gw, 1.5);
+      hctx.fillStyle = "rgba(70,70,70,0.32)";
+      hctx.fillRect(gx, gy, gw, 1.4);
     }
-    // Plank seam
-    ctx.fillStyle = "rgba(22, 12, 6, 0.72)";
-    ctx.fillRect(0, y, 256, 2.2);
-    hctx.fillStyle = "#141414";
-    hctx.fillRect(0, y, 256, 3);
+    ctx.fillStyle = "rgba(15,8,4,0.8)"; ctx.fillRect(0, y, 512, 3);
+    hctx.fillStyle = "#101010"; hctx.fillRect(0, y, 512, 4);
   }
   return {
     map: finalizeTexture(c, 2, 1, true),
-    normalMap: heightToNormalTexture(hc, 2.2, 2, 1),
+    normalMap: heightToNormalTexture(hc, 2.5, 2, 1),
   };
 }
 
+// Photoreal granite / coastal cliff rock (albedo + normal + roughness)
 export function createRockPBR() {
-  const { c, ctx } = makeCanvas(256, 256);
-  const { c: hc, ctx: hctx } = makeCanvas(256, 256);
+  const { c, ctx } = makeCanvas(512, 512);
+  const { c: hc, ctx: hctx } = makeCanvas(512, 512);
+  const { c: rc, ctx: rctx } = makeCanvas(512, 512);
   const rand = mulberry32(505);
 
-  ctx.fillStyle = "#79766f";
-  ctx.fillRect(0, 0, 256, 256);
-  hctx.fillStyle = "#808080";
-  hctx.fillRect(0, 0, 256, 256);
+  ctx.fillStyle = "#5c5952"; ctx.fillRect(0, 0, 512, 512);
+  hctx.fillStyle = "#787878"; hctx.fillRect(0, 0, 512, 512);
+  rctx.fillStyle = "#dedede"; rctx.fillRect(0, 0, 512, 512);
 
-  for (let i = 0; i < 680; i++) {
-    const x = rand() * 256;
-    const y = rand() * 256;
-    const r = 3 + rand() * 15;
-    const v = 86 + Math.floor(rand() * 76);
-    ctx.fillStyle = `rgba(${v}, ${v - 2}, ${v - 6}, 0.26)`;
-    ctx.beginPath();
-    ctx.arc(x, y, r, 0, Math.PI * 2);
-    ctx.fill();
-
-    const hv = 50 + Math.floor(rand() * 170);
-    hctx.fillStyle = `rgba(${hv},${hv},${hv},0.22)`;
-    hctx.beginPath();
-    hctx.arc(x, y, r, 0, Math.PI * 2);
-    hctx.fill();
+  // Mineral strata & mottled granite patches
+  for (let i = 0; i < 1200; i++) {
+    const x = rand() * 512, y = rand() * 512;
+    const rx = 4 + rand() * 26, ry = 3 + rand() * 18;
+    const v = 64 + Math.floor(rand() * 68);
+    ctx.fillStyle = `rgba(${v + 4}, ${v + 1}, ${v - 5}, 0.34)`;
+    ctx.beginPath(); ctx.ellipse(x, y, rx, ry, rand() * Math.PI, 0, Math.PI * 2); ctx.fill();
+    const hv = 38 + Math.floor(rand() * 195);
+    hctx.fillStyle = `rgba(${hv},${hv},${hv},0.28)`;
+    hctx.beginPath(); hctx.ellipse(x, y, rx, ry, rand() * Math.PI, 0, Math.PI * 2); hctx.fill();
+    const rv = 155 + Math.floor(rand() * 95);
+    rctx.fillStyle = `rgba(${rv},${rv},${rv},0.35)`;
+    rctx.fillRect(x - 6, y - 6, 12, 12);
   }
-  // Rock cracks
-  ctx.strokeStyle = "rgba(28,26,22,0.4)";
-  hctx.strokeStyle = "rgba(15,15,15,0.75)";
-  for (let i = 0; i < 18; i++) {
-    let x = rand() * 256;
-    let y = rand() * 256;
+  // Sharp fractured rock crevices
+  ctx.strokeStyle = "rgba(22, 20, 17, 0.62)";
+  hctx.strokeStyle = "rgba(8, 8, 8, 0.9)";
+  for (let i = 0; i < 36; i++) {
+    let x = rand() * 512, y = rand() * 512;
     ctx.beginPath(); hctx.beginPath();
     ctx.moveTo(x, y); hctx.moveTo(x, y);
-    for (let s = 0; s < 5; s++) {
-      x += (rand() - 0.5) * 44;
-      y += (rand() - 0.5) * 44;
+    for (let s = 0; s < 6; s++) {
+      x += (rand() - 0.5) * 68; y += (rand() - 0.5) * 68;
       ctx.lineTo(x, y); hctx.lineTo(x, y);
     }
-    ctx.lineWidth = 1.6; ctx.stroke();
-    hctx.lineWidth = 2.0; hctx.stroke();
+    ctx.lineWidth = 1.6 + rand() * 1.4; ctx.stroke();
+    hctx.lineWidth = 2.4 + rand() * 1.6; hctx.stroke();
+  }
+  // Subtle dry moss/lichen flecks
+  for (let i = 0; i < 38; i++) {
+    ctx.fillStyle = "rgba(68, 78, 48, 0.3)";
+    ctx.beginPath(); ctx.ellipse(rand() * 512, rand() * 512, 8 + rand() * 20, 5 + rand() * 12, rand(), 0, Math.PI * 2); ctx.fill();
   }
   return {
     map: finalizeTexture(c, 2, 2, true),
-    normalMap: heightToNormalTexture(hc, 2.7, 2, 2),
+    normalMap: heightToNormalTexture(hc, 3.4, 2, 2),
+    roughnessMap: finalizeTexture(rc, 2, 2, false),
   };
 }
 
-// Micro detail normal map for terrain (used with triplanar projection)
+// Micro terrain normal map (soil, pebbles & grass grit)
 export function createTerrainDetailNormal() {
-  const { c, ctx } = makeCanvas(256, 256);
+  const { c, ctx } = makeCanvas(512, 512);
   const rand = mulberry32(606);
-  ctx.fillStyle = "#808080";
-  ctx.fillRect(0, 0, 256, 256);
-  for (let i = 0; i < 4200; i++) {
-    const v = 55 + Math.floor(rand() * 145);
-    ctx.fillStyle = `rgba(${v},${v},${v},0.35)`;
-    const s = 1.5 + rand() * 4;
-    ctx.fillRect(rand() * 256, rand() * 256, s, s);
+  ctx.fillStyle = "#808080"; ctx.fillRect(0, 0, 512, 512);
+  for (let i = 0; i < 11000; i++) {
+    const v = 45 + Math.floor(rand() * 165);
+    ctx.fillStyle = `rgba(${v},${v},${v},0.42)`;
+    const s = 1.5 + rand() * 4.5;
+    ctx.fillRect(rand() * 512, rand() * 512, s, s);
   }
-  return heightToNormalTexture(c, 1.5, 36, 36);
+  return heightToNormalTexture(c, 2.6, 96, 96);
 }
 
-// Alpha-masked botanical leaf cluster card (used on fractal oak trees & bushes!)
+// Crisp photoreal alpha-masked BROADLEAF branch cluster (natural muted olive/emerald leaves!)
 export function createLeafCardTexture() {
-  const { c, ctx } = makeCanvas(256, 256);
+  const { c, ctx } = makeCanvas(512, 512);
   const rand = mulberry32(707);
-  ctx.clearRect(0, 0, 256, 256);
+  ctx.clearRect(0, 0, 512, 512);
 
-  // Draw central twig
-  ctx.strokeStyle = "#3f2c1c";
+  // Branching woody twig skeleton
+  ctx.strokeStyle = "#36281c";
+  ctx.lineCap = "round";
+  ctx.lineWidth = 10;
+  ctx.beginPath(); ctx.moveTo(256, 480); ctx.quadraticCurveTo(248, 290, 256, 95); ctx.stroke();
   ctx.lineWidth = 6;
-  ctx.beginPath();
-  ctx.moveTo(128, 240);
-  ctx.quadraticCurveTo(124, 140, 128, 42);
-  ctx.stroke();
+  [[-120, 270], [115, 250], [-95, 165], [98, 170]].forEach(([tx, ty]) => {
+    ctx.beginPath(); ctx.moveTo(256, ty + 80); ctx.lineTo(256 + tx, ty); ctx.stroke();
+  });
 
-  // Layered crisp leaves forming a natural cluster silhouette
-  for (let i = 0; i < 46; i++) {
-    const angle = (i / 46) * Math.PI * 2 + (rand() - 0.5) * 0.4;
-    const rad = 16 + rand() * 78;
-    const cx = 128 + Math.cos(angle) * rad * 0.95;
-    const cy = 124 + Math.sin(angle) * rad * 0.88;
-    const rx = 20 + rand() * 16;
-    const ry = 10 + rand() * 8;
+  // Layered realistic pointed leaves with midrib veins & subtle sunlit color shifts
+  for (let i = 0; i < 118; i++) {
+    const a = rand() * Math.PI * 2;
+    const rad = 18 + Math.pow(rand(), 0.72) * 195;
+    const lx = 256 + Math.cos(a) * rad * 0.96;
+    const ly = 246 + Math.sin(a) * rad * 0.88;
+    const len = 36 + rand() * 30;
+    const wid = 15 + rand() * 12;
 
-    const shade = Math.floor(rand() * 45);
+    const tone = rand();
+    // Balanced natural olive/forest mid-values so ACES Filmic doesn't crush shadows to black
+    const r = Math.floor(54 + tone * 58);
+    const g = Math.floor(82 + tone * 66);
+    const b = Math.floor(34 + tone * 32);
+
     ctx.save();
-    ctx.translate(cx, cy);
-    ctx.rotate(angle + (rand() - 0.5) * 0.6);
-    ctx.fillStyle = `rgb(${58 + shade}, ${112 + shade}, ${38 + Math.floor(shade * 0.5)})`;
+    ctx.translate(lx, ly);
+    ctx.rotate(a + (rand() - 0.5) * 0.9);
+    ctx.fillStyle = `rgb(${r},${g},${b})`;
     ctx.beginPath();
-    ctx.ellipse(0, 0, rx, ry, 0, 0, Math.PI * 2);
+    ctx.moveTo(-len * 0.55, 0);
+    ctx.quadraticCurveTo(0, -wid, len * 0.55, 0);
+    ctx.quadraticCurveTo(0, wid, -len * 0.55, 0);
     ctx.fill();
-    ctx.strokeStyle = "rgba(32, 62, 18, 0.5)";
-    ctx.lineWidth = 1.5;
-    ctx.beginPath();
-    ctx.moveTo(-rx * 0.8, 0);
-    ctx.lineTo(rx * 0.8, 0);
-    ctx.stroke();
+    ctx.strokeStyle = `rgba(${r + 24},${g + 28},${b + 12},0.52)`;
+    ctx.lineWidth = 2;
+    ctx.beginPath(); ctx.moveTo(-len * 0.45, 0); ctx.lineTo(len * 0.42, 0); ctx.stroke();
     ctx.restore();
   }
   const tex = new THREE.CanvasTexture(c);
@@ -311,73 +299,62 @@ export function createLeafCardTexture() {
   return tex;
 }
 
-// Alpha-masked pine needle frond card
+// Crisp photoreal alpha-masked PINE needle bough spray (dark evergreen + muted sunlit tips!)
 export function createPineFrondTexture() {
-  const { c, ctx } = makeCanvas(256, 256);
+  const { c, ctx } = makeCanvas(512, 512);
   const rand = mulberry32(808);
-  ctx.clearRect(0, 0, 256, 256);
+  ctx.clearRect(0, 0, 512, 512);
 
-  // Draw dense radiating needles around center branch
-  for (let i = 0; i < 160; i++) {
-    const a = rand() * Math.PI * 2;
-    const r0 = 6 + rand() * 34;
-    const r1 = r0 + 36 + rand() * 46;
-    const shade = Math.floor(rand() * 34);
-    ctx.strokeStyle = `rgb(${28 + shade}, ${66 + shade}, ${36 + Math.floor(shade * 0.6)})`;
-    ctx.lineWidth = 4 + rand() * 3;
-    ctx.lineCap = "round";
-    ctx.beginPath();
-    ctx.moveTo(128 + Math.cos(a) * r0, 128 + Math.sin(a) * r0);
-    ctx.lineTo(128 + Math.cos(a) * Math.min(118, r1), 128 + Math.sin(a) * Math.min(118, r1));
-    ctx.stroke();
+  for (let b = 0; b < 9; b++) {
+    const ba = (b / 9) * Math.PI * 2 + (rand() - 0.5) * 0.25;
+    const blen = 145 + rand() * 68;
+    const bx1 = 256 + Math.cos(ba) * blen;
+    const by1 = 256 + Math.sin(ba) * blen;
+
+    ctx.strokeStyle = "#3a291c";
+    ctx.lineWidth = 5;
+    ctx.beginPath(); ctx.moveTo(256, 256); ctx.lineTo(bx1, by1); ctx.stroke();
+
+    // Fine radiating pine needles along each branchlet
+    for (let n = 0; n < 42; n++) {
+      const t = 0.08 + (n / 42) * 0.92;
+      const sx = 256 + (bx1 - 256) * t;
+      const sy = 256 + (by1 - 256) * t;
+      const nLen = 28 + (1 - Math.abs(t - 0.55)) * 32;
+      const shade = Math.floor(rand() * 38);
+      // Mid-tone evergreen conifer hues so ACES Filmic preserves visible needle detail
+      ctx.strokeStyle = `rgb(${38 + shade}, ${66 + Math.floor(shade * 1.25)}, ${36 + Math.floor(shade * 0.72)})`;
+      ctx.lineWidth = 5.0;
+      ctx.lineCap = "round";
+      [-0.78, 0.78].forEach((side) => {
+        const na = ba + side + (rand() - 0.5) * 0.28;
+        ctx.beginPath();
+        ctx.moveTo(sx, sy);
+        ctx.lineTo(sx + Math.cos(na) * nLen, sy + Math.sin(na) * nLen);
+        ctx.stroke();
+      });
+    }
   }
   const tex = new THREE.CanvasTexture(c);
   tex.colorSpace = THREE.SRGBColorSpace;
+  tex.anisotropy = 4;
   return tex;
 }
 
-// Alpha-masked fern frond texture
-export function createFernTexture() {
-  const { c, ctx } = makeCanvas(128, 256);
-  ctx.clearRect(0, 0, 128, 256);
-  ctx.strokeStyle = "#35662d";
-  ctx.lineWidth = 4;
-  ctx.beginPath();
-  ctx.moveTo(64, 250);
-  ctx.lineTo(64, 16);
-  ctx.stroke();
-
-  for (let y = 32; y < 238; y += 16) {
-    const t = 1 - Math.abs((y - 135) / 118);
-    const len = 10 + t * 48;
-    ctx.fillStyle = y < 110 ? "#528c3a" : "#3a6d2c";
-    ctx.beginPath();
-    ctx.ellipse(64 - len * 0.52, y, len * 0.55, 5.5, -0.25, 0, Math.PI * 2);
-    ctx.ellipse(64 + len * 0.52, y, len * 0.55, 5.5, 0.25, 0, Math.PI * 2);
-    ctx.fill();
-  }
-  const tex = new THREE.CanvasTexture(c);
-  tex.colorSpace = THREE.SRGBColorSpace;
-  return tex;
-}
-
-// Soft radial glow sprite for mist, waterfall spray, embers, dust motes & fireflies
 export function createSoftParticleTexture() {
   const { c, ctx } = makeCanvas(64, 64);
   const g = ctx.createRadialGradient(32, 32, 2, 32, 32, 31);
   g.addColorStop(0, "rgba(255,255,255,1)");
-  g.addColorStop(0.35, "rgba(255,255,255,0.55)");
+  g.addColorStop(0.35, "rgba(255,255,255,0.52)");
   g.addColorStop(1, "rgba(255,255,255,0)");
-  ctx.fillStyle = g;
-  ctx.fillRect(0, 0, 64, 64);
+  ctx.fillStyle = g; ctx.fillRect(0, 0, 64, 64);
   return new THREE.CanvasTexture(c);
 }
 
-// Footprint decal texture
 export function createFootprintTexture() {
   const { c, ctx } = makeCanvas(64, 64);
   ctx.clearRect(0, 0, 64, 64);
-  ctx.fillStyle = "rgba(38, 28, 16, 0.42)";
+  ctx.fillStyle = "rgba(32, 24, 15, 0.44)";
   ctx.beginPath();
   ctx.ellipse(32, 24, 11, 16, 0, 0, Math.PI * 2);
   ctx.ellipse(32, 48, 8, 9, 0, 0, Math.PI * 2);
