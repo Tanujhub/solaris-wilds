@@ -49,6 +49,7 @@ const coordsEl = document.getElementById("coords");
 const toastEl = document.getElementById("toast");
 const camBtn = document.getElementById("cam-btn");
 const rainBtn = document.getElementById("rain-btn");
+const cycleBtn = document.getElementById("cycle-btn");
 const qualityBtn = document.getElementById("quality-btn");
 const audioBtn = document.getElementById("audio-btn");
 const minimapBox = document.getElementById("minimap-box");
@@ -120,10 +121,22 @@ const setProgress = (pct, msg) => {
 const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: "high-performance" });
 renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
 renderer.setSize(window.innerWidth, window.innerHeight);
+renderer.outputColorSpace = THREE.SRGBColorSpace;
 renderer.shadowMap.enabled = true;
 renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
 renderer.toneMappingExposure = 1.06;
+
+// Stage 64: WebGL Context Lost / Restored Safety Nets
+canvas.addEventListener("webglcontextlost", (e) => {
+  e.preventDefault();
+  const t = document.getElementById("toast");
+  if (t) { t.textContent = "WebGL paused — restoring graphics..."; t.classList.remove("hidden"); }
+});
+canvas.addEventListener("webglcontextrestored", () => {
+  const t = document.getElementById("toast");
+  if (t) { t.textContent = "Graphics restored!"; setTimeout(() => t.classList.add("hidden"), 2000); }
+});
 
 const scene = new THREE.Scene();
 const camera = new THREE.PerspectiveCamera(62, window.innerWidth / window.innerHeight, 0.2, 1650);
@@ -200,6 +213,8 @@ qualityBtn.textContent = qualityMode;
 const PRESET_ORDER = ["morning", "golden", "night"];
 let currentLight = "morning";
 let isRaining = false;
+let autoCycle = false;
+let cycleAngle = 0.8;
 
 function refreshAtmosphere() {
   const p = env.applyPreset(currentLight, renderer, water.material, terrain.uniforms, isRaining ? 1.0 : 0.0);
@@ -924,6 +939,12 @@ function cycleQuality() {
 
 document.querySelectorAll(".light-btn").forEach((btn) => btn.addEventListener("click", () => setLightPreset(btn.dataset.light)));
 rainBtn.addEventListener("click", () => toggleRain(false));
+cycleBtn.addEventListener("click", () => {
+  autoCycle = !autoCycle;
+  cycleBtn.classList.toggle("active", autoCycle);
+  cycleBtn.textContent = autoCycle ? "⏱ Cycle ON" : "⏱ Cycle";
+  showToast(autoCycle ? "🌅 Smooth Day/Night Cycle enabled!" : "Day/Night Cycle paused", 2.2);
+});
 qualityBtn.addEventListener("click", cycleQuality);
 camBtn.addEventListener("click", () => {
   firstPerson = !firstPerson;
@@ -1206,6 +1227,16 @@ function animate() {
 
   water.material.uniforms.uTime.value = elapsed;
   river.material.uniforms.uTime.value = elapsed;
+  if (env.updateSky) env.updateSky(elapsed);
+  if (autoCycle) {
+    cycleAngle += dt * 0.085;
+    const elev = Math.sin(cycleAngle);
+    env.sunLight.position.set(Math.cos(cycleAngle) * 260, Math.max(24, elev * 190 + 40), 120);
+    env.skyMat.uniforms.uSunDir.value.copy(env.sunLight.position).normalize();
+    water.material.uniforms.uSunDir.value.copy(env.sunLight.position).normalize();
+    env.starMat.opacity = Math.max(0, Math.min(1, (-elev + 0.15) * 1.4));
+    env.moonMesh.material.opacity = env.starMat.opacity * 0.9;
+  }
   if (gradePass) gradePass.uniforms.uTime.value = elapsed;
   worldProps.update(elapsed, dt, currentLight, player.position, isRaining, templeIgnited);
   biomeWorlds.update(elapsed, dt, player.position);

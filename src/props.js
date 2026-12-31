@@ -398,7 +398,7 @@ export function populateWorld(scene) {
   });
   applyGrassWindShader(grassMat, uTime, uWind);
 
-  const grassCount = 2800;
+  const grassCount = 3600; // Stage 5: 3,600 clumps x 7 blades = 25,200 lush blades in 1 draw call!
   const grassMesh = new THREE.InstancedMesh(grassGeo, grassMat, grassCount);
   grassMesh.frustumCulled = false;
 
@@ -432,29 +432,111 @@ export function populateWorld(scene) {
   scene.add(grassMesh);
 
   // --- 4. WILDFLOWERS (Colorful meadow blooms) ---
-  const flowerCount = 340;
-  const flowerGeo = new THREE.IcosahedronGeometry(0.26, 0);
-  const flowerMat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.55 });
+  const flowerCount = 460;
+  const flowerGeo = new THREE.IcosahedronGeometry(0.28, 0);
+  const flowerMat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.52 });
   const flowerMesh = new THREE.InstancedMesh(flowerGeo, flowerMat, flowerCount);
   flowerMesh.frustumCulled = false;
-  const palette = [0xffd166, 0xff6b81, 0xfff5db, 0xbfa3ff, 0x70e1f5];
+  const palette = [0xffd166, 0xff6b81, 0xfff5db, 0xbfa3ff, 0x70e1f5, 0xff9ec2];
   let flIdx = 0;
-  for (let i = 0; i < 2400 && flIdx < flowerCount; i++) {
-    const x = (rand() - 0.5) * 520;
-    const z = (rand() - 0.5) * 520;
-    const y = getTerrainHeight(x, z);
-    if (y < 2.6 || y > 20.5) continue;
-    const s = 0.72 + rand() * 0.65;
-    dummy.position.set(x, y + 0.34 * s, z);
-    dummy.scale.set(s, s, s);
-    dummy.updateMatrix();
-    flowerMesh.setMatrixAt(flIdx, dummy.matrix);
-    flowerMesh.setColorAt(flIdx, new THREE.Color(palette[Math.floor(rand() * palette.length)]));
-    flIdx++;
+  // Stage 13 & 33: flowers grow in natural colorful patches (not random uniform scatter!)
+  for (let p = 0; p < 28 && flIdx < flowerCount; p++) {
+    const px = (rand() - 0.5) * 440;
+    const pz = (rand() - 0.5) * 440;
+    const py = getTerrainHeight(px, pz);
+    if (py < 2.8 || py > 21.0) continue;
+    const patchColor = new THREE.Color(palette[p % palette.length]);
+    for (let k = 0; k < 16 && flIdx < flowerCount; k++) {
+      const a = rand() * Math.PI * 2;
+      const r = Math.sqrt(rand()) * 7.5;
+      const x = px + Math.cos(a) * r;
+      const z = pz + Math.sin(a) * r;
+      const y = getTerrainHeight(x, z);
+      if (y < 2.6) continue;
+      const s = 0.72 + rand() * 0.65;
+      dummy.position.set(x, y + 0.34 * s, z);
+      dummy.scale.set(s, s, s);
+      dummy.updateMatrix();
+      flowerMesh.setMatrixAt(flIdx, dummy.matrix);
+      flowerMesh.setColorAt(flIdx, patchColor);
+      flIdx++;
+    }
   }
   flowerMesh.count = flIdx;
   if (flowerMesh.instanceColor) flowerMesh.instanceColor.needsUpdate = true;
   scene.add(flowerMesh);
+
+  // --- 4B. SHORELINE REEDS / CATTAILS & FOREST MUSHROOM CLUSTERS (Stage 13!) ---
+  const reedCount = 120;
+  const reedGeo = new THREE.CylinderGeometry(0.05, 0.08, 2.3, 5);
+  const reedMat = new THREE.MeshStandardMaterial({ color: 0x5c7c32, roughness: 0.9 });
+  const reedMesh = new THREE.InstancedMesh(reedGeo, reedMat, reedCount);
+  let rdIdx = 0;
+  for (let i = 0; i < 1600 && rdIdx < reedCount; i++) {
+    const x = (rand() - 0.5) * 520;
+    const z = (rand() - 0.5) * 520;
+    const y = getTerrainHeight(x, z);
+    if (y < -0.25 || y > 1.35) continue;
+    dummy.position.set(x, y + 0.95, z);
+    dummy.rotation.set((rand() - 0.5) * 0.2, rand() * Math.PI, (rand() - 0.5) * 0.2);
+    dummy.scale.setScalar(0.8 + rand() * 0.65);
+    dummy.updateMatrix();
+    reedMesh.setMatrixAt(rdIdx++, dummy.matrix);
+  }
+  reedMesh.count = rdIdx;
+  scene.add(reedMesh);
+
+  // Spotted red/cream forest mushrooms tucked near meadows & trees
+  const mushGroup = new THREE.Group();
+  const stemMat = new THREE.MeshStandardMaterial({ color: 0xf4ecd8, roughness: 0.85 });
+  const capMat = new THREE.MeshStandardMaterial({ color: 0xc93b3b, roughness: 0.6 });
+  for (let i = 0; i < 26; i++) {
+    const mx = (rand() - 0.5) * 260;
+    const mz = (rand() - 0.5) * 260;
+    const my = getTerrainHeight(mx, mz);
+    if (my < 4.5 || my > 21) continue;
+    const m = new THREE.Group();
+    const stem = new THREE.Mesh(new THREE.CylinderGeometry(0.12, 0.16, 0.45, 6), stemMat);
+    stem.position.y = 0.22;
+    const cap = new THREE.Mesh(new THREE.SphereGeometry(0.32, 8, 6, 0, Math.PI * 2, 0, Math.PI * 0.55), capMat);
+    cap.position.y = 0.42;
+    m.add(stem, cap);
+    m.position.set(mx, my, mz);
+    m.scale.setScalar(0.85 + rand() * 0.6);
+    mushGroup.add(m);
+  }
+  scene.add(mushGroup);
+
+  // --- 4C. STAGE 14 LIVING WILDLIFE: FLUTTERING BUTTERFLIES & SCHOOLING LAGOON FISH ---
+  const butterflies = [];
+  const bfCols = [0xff8fab, 0xffd166, 0x70e1f5, 0xc7a2ff];
+  const bfWingGeo = new THREE.PlaneGeometry(0.28, 0.18);
+  for (let i = 0; i < 24; i++) {
+    const bg = new THREE.Group();
+    const bMat = new THREE.MeshBasicMaterial({ color: bfCols[i % bfCols.length], side: THREE.DoubleSide });
+    const wL = new THREE.Mesh(bfWingGeo, bMat); wL.position.x = -0.14;
+    const wR = new THREE.Mesh(bfWingGeo, bMat); wR.position.x = 0.14;
+    bg.add(wL, wR);
+    const bx = (rand() - 0.5) * 140;
+    const bz = 110 + (rand() - 0.5) * 120;
+    const by = Math.max(2.6, getTerrainHeight(bx, bz)) + 1.4;
+    bg.position.set(bx, by, bz);
+    bg.userData = { cx: bx, cy: by, cz: bz, r: 3 + rand() * 6, sp: 0.7 + rand() * 0.8, off: rand() * 6.28, wL, wR };
+    scene.add(bg);
+    butterflies.push(bg);
+  }
+
+  // Schooling golden Koi fish swimming under shallow turquoise lagoon water!
+  const fish = [];
+  const fishGeo = new THREE.ConeGeometry(0.22, 0.78, 6);
+  fishGeo.rotateX(Math.PI / 2);
+  const fishMat = new THREE.MeshStandardMaterial({ color: 0xff8c42, emissive: 0x5c2200, emissiveIntensity: 0.3, roughness: 0.3 });
+  for (let i = 0; i < 14; i++) {
+    const fm = new THREE.Mesh(fishGeo, fishMat);
+    fm.userData = { cx: 40, cz: 292, r: 8 + rand() * 14, sp: 0.4 + rand() * 0.45, off: rand() * 6.28, y: -0.45 - rand() * 0.4 };
+    scene.add(fm);
+    fish.push(fm);
+  }
 
   // --- 5. SCULPTED COASTAL & ALPINE BOULDERS (PBR Normal Map + Poisson Scatter) ---
   const rockSpots = poissonScatter(rand, 220, 3200, 720, 9.0, (x, z, y) => {
@@ -1011,6 +1093,25 @@ export function populateWorld(scene) {
         const flap = Math.sin(time * 7.5 + d.flapOffset) * 0.45;
         d.left.rotation.z = flap;
         d.right.rotation.z = -flap;
+      }
+
+      // Animate fluttering butterflies around flower patches (Stage 14!)
+      for (const bf of butterflies) {
+        const d = bf.userData;
+        const a = time * d.sp + d.off;
+        bf.position.set(d.cx + Math.cos(a) * d.r, d.cy + Math.sin(time * 2.4 + d.off) * 0.6, d.cz + Math.sin(a) * d.r);
+        bf.rotation.y = -a;
+        const flap = Math.sin(time * 16 + d.off) * 0.9;
+        d.wL.rotation.y = flap;
+        d.wR.rotation.y = -flap;
+      }
+
+      // Animate schooling Koi fish gliding under shallow lagoon water
+      for (const fm of fish) {
+        const d = fm.userData;
+        const a = time * d.sp + d.off;
+        fm.position.set(d.cx + Math.cos(a) * d.r, d.y, d.cz + Math.sin(a) * d.r);
+        fm.rotation.y = -a;
       }
 
       for (const r of relics) {
