@@ -447,6 +447,43 @@ html, body {
   box-shadow: 0 8px 24px rgba(0, 0, 0, 0.35);
 }
 
+.ny-pill {
+  background: linear-gradient(135deg, rgba(250, 204, 21, 0.35), rgba(244, 114, 182, 0.35)) !important;
+  border-color: rgba(253, 224, 71, 0.85) !important;
+  color: #fef08a !important;
+  font-weight: 800 !important;
+}
+.ny-banner-overlay {
+  position: fixed;
+  top: 22%;
+  left: 50%;
+  transform: translateX(-50%);
+  text-align: center;
+  pointer-events: none;
+  z-index: 60;
+  animation: nyPop 0.5s ease-out;
+}
+.ny-banner-text {
+  font-size: clamp(28px, 6vw, 56px);
+  font-weight: 900;
+  letter-spacing: 0.04em;
+  background: linear-gradient(90deg, #fef08a, #ff8fab, #7dd3fc, #fef08a);
+  -webkit-background-clip: text;
+  -webkit-text-fill-color: transparent;
+  text-shadow: 0 6px 28px rgba(250, 204, 21, 0.55);
+}
+.ny-banner-sub {
+  margin-top: 6px;
+  font-size: clamp(13px, 2.2vw, 20px);
+  font-weight: 700;
+  color: #fff8dc;
+  text-shadow: 0 2px 12px rgba(0, 0, 0, 0.85);
+}
+@keyframes nyPop {
+  from { transform: translateX(-50%) scale(0.75); opacity: 0; }
+  to { transform: translateX(-50%) scale(1); opacity: 1; }
+}
+
 .gold-pill { color: #fde047 !important; }
 .ride-pill {
   color: #fef08a !important;

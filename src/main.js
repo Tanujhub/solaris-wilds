@@ -38,6 +38,11 @@ const coinCountEl = document.getElementById("coin-count");
 const rideBtn = document.getElementById("ride-btn");
 const lanternBtn = document.getElementById("lantern-btn");
 const fireworkBtn = document.getElementById("firework-btn");
+const newyearBtn = document.getElementById("newyear-btn");
+const nyProposeBtn = document.getElementById("ny-propose-btn");
+const nyBannerOverlay = document.getElementById("ny-banner-overlay");
+const nyBannerText = document.getElementById("ny-banner-text");
+const nyBannerSub = document.getElementById("ny-banner-sub");
 const menuToggleBtn = document.getElementById("menu-toggle-btn");
 const toolsDrawer = document.getElementById("tools-drawer");
 const landmarkEl = document.getElementById("landmark-name");
@@ -581,12 +586,90 @@ function launchWishLantern(fromRemote = false, x = player.position.x, y = player
 }
 
 function launchFireworkShow(fromRemote = false, x = player.position.x, y = player.position.y, z = player.position.z) {
-  activities.spawnFirework(x, y, z);
-  sound.playFireworkBoom();
+  // Multi-shell sky cracker barrage anywhere you stand!
+  for (let i = 0; i < 3; i++) {
+    setTimeout(() => {
+      const ox = x + (i === 0 ? 0 : (Math.random() - 0.5) * 34);
+      const oz = z + (i === 0 ? 0 : (Math.random() - 0.5) * 34);
+      activities.spawnFirework(ox, y + Math.random() * 8, oz);
+      sound.playFireworkBoom();
+    }, i * 320);
+  }
   if (!fromRemote) {
     unlockAchievement("firework", "Celebration Star 🎆");
     if (mp.connected) mp.sendEvent({ type: "firework", x, y, z });
   }
+}
+
+let nyRunning = false;
+function launchNewYearCelebration(fromRemote = false) {
+  if (nyRunning) return;
+  nyRunning = true;
+  if (!fromRemote && mp.connected) mp.sendEvent({ type: "newyear" });
+  if (currentLight !== "night") setLightPreset("night", true);
+  nyBannerOverlay.classList.remove("hidden");
+  const steps = ["3", "2", "1"];
+  steps.forEach((n, idx) => {
+    setTimeout(() => {
+      nyBannerText.textContent = n;
+      nyBannerSub.textContent = "Get ready for 2027... ✨";
+      sound.playJump();
+    }, idx * 700);
+  });
+  setTimeout(() => {
+    nyBannerText.textContent = "HAPPY NEW YEAR 2027!";
+    nyBannerSub.textContent = `${playerName} & ${partnerName} · Forever Together ♥`;
+    sound.playRomanticMelody();
+    setPlayerPose("toast", true);
+    if (partner.userData && partner.userData.setPose) partner.userData.setPose("cheer");
+    showPartnerBubble(`Happy New Year 2027, ${playerName}! ♥🎉`, 6.0);
+    activities.triggerConfettiShower(player.position.x, player.position.y, player.position.z);
+    for (let i = 0; i < 2; i++) {
+      activities.spawnSkyLantern(player.position.x + (i === 0 ? -1.4 : 1.4), player.position.y, player.position.z);
+    }
+    for (let i = 0; i < 7; i++) {
+      setTimeout(() => {
+        const ang = (i / 7) * Math.PI * 2;
+        activities.spawnFirework(
+          player.position.x + Math.cos(ang) * (14 + Math.random() * 20),
+          player.position.y + 4 + Math.random() * 12,
+          player.position.z + Math.sin(ang) * (14 + Math.random() * 20)
+        );
+        sound.playFireworkBoom();
+      }, i * 380);
+    }
+    unlockAchievement("newyear2027", "Happy New Year 2027 🎉");
+    showToast("🎉 HAPPY NEW YEAR 2027! Fireworks & Wishes!", 4.2);
+  }, 2150);
+  setTimeout(() => {
+    nyBannerOverlay.classList.add("hidden");
+    nyRunning = false;
+  }, 7800);
+}
+
+function triggerNewYearProposal() {
+  toolsDrawer.classList.add("hidden");
+  if (currentLight !== "night") setLightPreset("night", true);
+  activities.triggerConfettiShower(player.position.x, player.position.y, player.position.z);
+  launchFireworkShow(false);
+  proposalTriggered = true;
+  proposalOpen = true;
+  templeIgnited = true;
+  const dx = partner.position.x - player.position.x;
+  const dz = partner.position.z - player.position.z;
+  const dist = Math.hypot(dx, dz) || 1;
+  partner.position.x = player.position.x + (dx / dist) * 2.55;
+  partner.position.z = player.position.z + (dz / dist) * 2.55;
+  partner.position.y = Math.max(WATER_LEVEL + 0.5, getWalkHeight(partner.position.x, partner.position.z));
+  partner.rotation.y = Math.atan2(player.position.x - partner.position.x, player.position.z - partner.position.z);
+  if (partner.userData.proposalRing) partner.userData.proposalRing.visible = true;
+  spawnHeartBurst(partner.position.x, partner.position.y, partner.position.z);
+  sound.playRomanticMelody();
+  proposalTitle.textContent = `✨ ${playerName}, Be My 2027 Forever?`;
+  const roleWord = playerGender === "male" ? "girlfriend" : "boyfriend";
+  proposalMsg.textContent = `Under the sparkling 2027 fireworks, ${partnerName} kneels with a glowing ring: "${playerName}, let's start this New Year hand-in-hand. Will you be my ${roleWord} for 2027 and every year after?"`;
+  proposalOverlay.classList.remove("hidden");
+  if (mp.connected) mp.sendEvent({ type: "propose" });
 }
 
 function toggleRideVehicle() {
@@ -635,7 +718,7 @@ function setPlayerPose(poseName, fromRemote = false) {
     player.userData.setPose(currentPose);
   }
   document.querySelectorAll(".pose-btn").forEach((b) => b.classList.toggle("active", b.dataset.pose === currentPose));
-  const couplePoses = currentPose === "kiss" || currentPose === "waltz" || currentPose === "dance" || currentPose === "hug";
+  const couplePoses = currentPose === "kiss" || currentPose === "waltz" || currentPose === "dance" || currentPose === "hug" || currentPose === "toast" || currentPose === "cheer";
   if (couplePoses && partnerFollowing && !mp.connected && !ridingMode) {
     // Synchronize partner smoothly right across from player for Kiss / Waltz / Couple Dance / Hug!
     const sep = currentPose === "kiss" ? 0.78 : currentPose === "hug" ? 0.92 : 1.32;
@@ -819,6 +902,8 @@ const mp = new MultiplayerManager({
       launchWishLantern(true, msg.x, msg.y, msg.z);
     } else if (msg.type === "firework") {
       launchFireworkShow(true, msg.x, msg.y, msg.z);
+    } else if (msg.type === "newyear") {
+      launchNewYearCelebration(true);
     } else if (msg.type === "coin") {
       const cc = activities.coins[msg.idx];
       if (cc && !cc.userData.collected) {
@@ -1103,6 +1188,8 @@ loveBtn.addEventListener("click", sendLoveEmote);
 rideBtn.addEventListener("click", toggleRideVehicle);
 lanternBtn.addEventListener("click", () => launchWishLantern(false));
 fireworkBtn.addEventListener("click", () => launchFireworkShow(false));
+newyearBtn.addEventListener("click", () => launchNewYearCelebration(false));
+nyProposeBtn.addEventListener("click", triggerNewYearProposal);
 menuToggleBtn.addEventListener("click", () => {
   const show = toolsDrawer.classList.contains("hidden");
   toolsDrawer.classList.toggle("hidden", !show);
@@ -1320,6 +1407,7 @@ window.addEventListener("keydown", (e) => {
   if (e.code === "KeyE") toggleRideVehicle();
   if (e.code === "KeyL") launchWishLantern(false);
   if (e.code === "KeyG") launchFireworkShow(false);
+  if (e.code === "KeyY") launchNewYearCelebration(false);
   if (e.code === "Enter") { e.preventDefault(); chatToggleBtn.click(); }
 });
 window.addEventListener("keyup", (e) => { keys[e.code] = false; });
@@ -1489,6 +1577,12 @@ function animate() {
   worldProps.update(elapsed, dt, currentLight, player.position, isRaining, templeIgnited);
   biomeWorlds.update(elapsed, dt, player.position);
   activities.update(elapsed, dt, ridingMode);
+  // Occasional ambient celebratory sky crackers at night for 2027 New Year vibe!
+  if (gameStarted && currentLight === "night" && Math.random() < dt * 0.22) {
+    const a = Math.random() * Math.PI * 2;
+    const d = 28 + Math.random() * 55;
+    activities.spawnFirework(player.position.x + Math.cos(a) * d, player.position.y + 8 + Math.random() * 14, player.position.z + Math.sin(a) * d);
+  }
   if (comboTimer > 0) {
     comboTimer -= dt;
     if (comboTimer <= 0) coinCombo = 0;
@@ -2023,7 +2117,7 @@ function animate() {
       const toPX = player.position.x - partner.position.x;
       const toPZ = player.position.z - partner.position.z;
       const distToP = Math.hypot(toPX, toPZ);
-      const isCoupleSyncedPose = currentPose === "kiss" || currentPose === "waltz" || currentPose === "dance" || currentPose === "hug";
+      const isCoupleSyncedPose = currentPose === "kiss" || currentPose === "waltz" || currentPose === "dance" || currentPose === "hug" || currentPose === "toast" || currentPose === "cheer";
       const turnToward = (tx, tz, rate) => {
         const targetRot = Math.atan2(tx - partner.position.x, tz - partner.position.z);
         let dRot = targetRot - partner.rotation.y;

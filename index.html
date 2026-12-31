@@ -142,7 +142,8 @@
     <div class="hud-top-right">
       <button id="ride-btn" class="icon-btn ride-pill hidden" title="Board / Exit Vehicle (E)">E · Ride</button>
       <button id="lantern-btn" class="icon-btn" title="Release Sky Lantern (L)">🏮</button>
-      <button id="firework-btn" class="icon-btn" title="Launch Fireworks (G)">🎆</button>
+      <button id="firework-btn" class="icon-btn" title="Launch Crackers / Fireworks (G)">🎆</button>
+      <button id="newyear-btn" class="icon-btn ny-pill" title="Happy New Year 2027 Celebration (Y)">✨ 2027</button>
       <button id="cam-btn" class="icon-btn" title="Switch Camera: TPP / Close / FPP (V)">📷 TPP</button>
       <button id="style-toggle-btn" class="icon-btn" title="Character, Dress & Look">👗 Style</button>
       <button id="pose-toggle-btn" class="icon-btn" title="Poses">🎭 Pose</button>
@@ -161,6 +162,7 @@
       <button id="cycle-btn" class="icon-btn" title="Auto Day/Night Cycle">⏱ Cycle</button>
       <button id="quality-btn" class="icon-btn" title="Graphics Quality">High</button>
       <button id="love-btn" class="icon-btn love-pill hidden" title="Send Love / Hold Hands (H)">♥ Together</button>
+      <button id="ny-propose-btn" class="icon-btn ny-pill" title="Special New Year 2027 Proposal">💍 2027 Propose</button>
       <button id="chat-toggle-btn" class="icon-btn" title="Couple Chat (Enter)">💬 Chat</button>
       <button id="tp-partner-btn" class="icon-btn" title="Teleport to Partner">→♥ TP</button>
       <button id="photo-btn" class="icon-btn" title="Snap Couple Postcard (F)">📸 Photo</button>
@@ -287,11 +289,13 @@
       </div>
     </div>
 
-    <!-- Compact Pose Picker Bar (10 Poses incl. Couple Kiss & Waltz!) -->
+    <!-- Compact Pose Picker Bar (12 Poses incl. New Year Toast, Cheer, Kiss & Waltz!) -->
     <div id="pose-drawer" class="picker-drawer hidden">
       <button class="pose-btn active" data-pose="normal">🧍 Normal</button>
       <button class="pose-btn" data-pose="kiss">💋 Kiss</button>
       <button class="pose-btn" data-pose="waltz">💞 Waltz</button>
+      <button class="pose-btn" data-pose="toast">🥂 Toast</button>
+      <button class="pose-btn" data-pose="cheer">🎉 Cheer</button>
       <button class="pose-btn" data-pose="dance">💃 Dance</button>
       <button class="pose-btn" data-pose="hug">🤗 Hug</button>
       <button class="pose-btn" data-pose="heart">🫶 Heart</button>
@@ -312,14 +316,21 @@
     <!-- Compact Couple Chat Drawer -->
     <div id="chat-drawer" class="chat-drawer hidden">
       <div class="chat-chips">
+        <button type="button" class="chat-chip" data-msg="Happy New Year 2027! 🎉">Happy New Year 2027! 🎉</button>
+        <button type="button" class="chat-chip" data-msg="Be my 2027 forever? 💍">Be my 2027? 💍</button>
+        <button type="button" class="chat-chip" data-msg="Light the crackers! 🎆">Crackers! 🎆</button>
         <button type="button" class="chat-chip" data-msg="I love you ♥">I love you ♥</button>
-        <button type="button" class="chat-chip" data-msg="Come here!">Come here!</button>
-        <button type="button" class="chat-chip" data-msg="Look at the view! ✨">Nice view! ✨</button>
       </div>
       <div class="chat-input-row">
         <input id="chat-input" type="text" maxlength="60" placeholder="Say something sweet..." />
         <button type="button" id="chat-send-btn" class="coop-btn">Send</button>
       </div>
+    </div>
+
+    <!-- Festive New Year 2027 Countdown Overlay -->
+    <div id="ny-banner-overlay" class="ny-banner-overlay hidden">
+      <div class="ny-banner-text" id="ny-banner-text">HAPPY NEW YEAR 2027!</div>
+      <div class="ny-banner-sub" id="ny-banner-sub">Love, Fireworks &amp; Forever Together ♥</div>
     </div>
 
     <!-- Romantic Proposal Modal -->

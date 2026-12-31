@@ -253,23 +253,25 @@ export function createActivities(scene) {
   const fwColors = [0xff6b9d, 0xffe066, 0x4fd1c5, 0xc77dff, 0xff8fab, 0x70e1f5];
 
   function spawnFirework(x, y, z) {
-    if (fireworks.length >= 8) {
+    if (fireworks.length >= 16) {
       const old = fireworks.shift();
       scene.remove(old.pts);
       old.pts.geometry.dispose();
       old.pts.material.dispose();
     }
     const chosenCol = fwColors[Math.floor(rand() * fwColors.length)];
-    const isRing = rand() > 0.55;
-    const count = 56;
+    const isRing = rand() > 0.48;
+    const isDouble = rand() > 0.65;
+    const count = isDouble ? 78 : 56;
     const pos = new Float32Array(count * 3);
     const vel = [];
     for (let i = 0; i < count; i++) {
+      const outer = !isDouble || i < 48;
       const theta = isRing ? (i / count) * Math.PI * 2 : rand() * Math.PI * 2;
       const phi = isRing ? Math.PI / 2 + (rand() - 0.5) * 0.18 : Math.acos(rand() * 2 - 1);
-      const spd = (isRing ? 13 : 8) + rand() * 9;
+      const spd = (outer ? (isRing ? 14 : 9) : 5) + rand() * (outer ? 9 : 4);
       pos[i * 3] = x;
-      pos[i * 3 + 1] = y + 26;
+      pos[i * 3 + 1] = y + 26 + rand() * 8;
       pos[i * 3 + 2] = z;
       vel.push(new THREE.Vector3(
         Math.sin(phi) * Math.cos(theta) * spd,
@@ -281,7 +283,7 @@ export function createActivities(scene) {
     geo.setAttribute("position", new THREE.BufferAttribute(pos, 3));
     const mat = new THREE.PointsMaterial({
       color: chosenCol,
-      size: 2.1,
+      size: isDouble ? 2.4 : 2.1,
       map: softTex,
       transparent: true,
       opacity: 1.0,
@@ -290,11 +292,137 @@ export function createActivities(scene) {
     });
     const pts = new THREE.Points(geo, mat);
     scene.add(pts);
-    fireworks.push({ pts, vel, life: 2.0 });
-    // Brief dramatic colored sky flash on water & buildings!
+    fireworks.push({ pts, vel, life: 2.3 });
     fwFlashLight.color.setHex(chosenCol);
-    fwFlashLight.position.set(x, y + 28, z);
+    fwFlashLight.position.set(x, y + 30, z);
     fwFlashLife = 1.0;
+  }
+
+  // --- 7B. HAPPY NEW YEAR 2027 BANNERS, POSTERS, GROUND CRACKER FOUNTAINS & CONFETTI ---
+  function makeNewYearBannerTex(headline, subline, accent = "#ffd166") {
+    const c = document.createElement("canvas");
+    c.width = 1024; c.height = 384;
+    const ctx = c.getContext("2d");
+    const bg = ctx.createLinearGradient(0, 0, 1024, 384);
+    bg.addColorStop(0, "#0b1026");
+    bg.addColorStop(0.5, "#1f1238");
+    bg.addColorStop(1, "#0d1b36");
+    ctx.fillStyle = bg; ctx.fillRect(0, 0, 1024, 384);
+    // Gold double border
+    ctx.strokeStyle = accent; ctx.lineWidth = 10; ctx.strokeRect(18, 18, 988, 348);
+    ctx.strokeStyle = "rgba(255,255,255,0.45)"; ctx.lineWidth = 3; ctx.strokeRect(32, 32, 960, 320);
+    // Sparkling starbursts in corners
+    const stars = [[110, 96, "#ff8fab"], [914, 96, "#4fd1c5"], [120, 290, "#ffd166"], [904, 290, "#c77dff"]];
+    stars.forEach(([sx, sy, col]) => {
+      for (let k = 0; k < 12; k++) {
+        const a = (k / 12) * Math.PI * 2;
+        ctx.strokeStyle = col; ctx.lineWidth = 3.5;
+        ctx.beginPath(); ctx.moveTo(sx, sy);
+        ctx.lineTo(sx + Math.cos(a) * (28 + (k % 2) * 18), sy + Math.sin(a) * (28 + (k % 2) * 18));
+        ctx.stroke();
+      }
+    });
+    // Crisp glowing headline & subtitle
+    ctx.textAlign = "center";
+    ctx.shadowColor = accent; ctx.shadowBlur = 22;
+    ctx.fillStyle = "#fff8dc";
+    ctx.font = "900 72px system-ui, -apple-system, sans-serif";
+    ctx.fillText(headline, 512, 168);
+    ctx.shadowBlur = 12; ctx.fillStyle = "#ffb3c6";
+    ctx.font = "700 38px system-ui, -apple-system, sans-serif";
+    ctx.fillText(subline, 512, 246);
+    ctx.shadowBlur = 0; ctx.fillStyle = accent;
+    ctx.font = "600 26px system-ui, sans-serif";
+    ctx.fillText("✦  SOLARIS WILDS  ·  FOREVER TOGETHER  ✦", 512, 310);
+    const tex = new THREE.CanvasTexture(c);
+    tex.colorSpace = THREE.SRGBColorSpace;
+    return tex;
+  }
+
+  const nyGroup = new THREE.Group();
+  const buildBannerArch = (x, z, rotY, width, headline, subline) => {
+    const gy = getTerrainHeight(x, z);
+    const g = new THREE.Group();
+    g.position.set(x, gy, z);
+    g.rotation.y = rotY;
+    const poleMat = new THREE.MeshStandardMaterial({ color: 0x3b281c, roughness: 0.8 });
+    [-width * 0.5, width * 0.5].forEach((px) => {
+      const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.2, 6.4, 8), poleMat);
+      pole.position.set(px, 3.2, 0); pole.castShadow = true;
+      const cap = new THREE.Mesh(new THREE.SphereGeometry(0.28, 8, 8), burnerMat);
+      cap.position.set(px, 6.5, 0);
+      g.add(pole, cap);
+    });
+    const tex = makeNewYearBannerTex(headline, subline);
+    const banner = new THREE.Mesh(
+      new THREE.PlaneGeometry(width, width * 0.375),
+      new THREE.MeshBasicMaterial({ map: tex, side: THREE.DoubleSide })
+    );
+    banner.position.set(0, 5.2, 0);
+    g.add(banner);
+    nyGroup.add(g);
+  };
+
+  // Grand New Year 2027 Archway Banners at Spawn, Temple & Harbor Village!
+  buildBannerArch(0, 152, 0, 9.6, "HAPPY NEW YEAR 2027", "Love, Light & New Adventures ♥");
+  buildBannerArch(TEMPLE_POS.x, TEMPLE_POS.z + 16, 0, 10.6, "✨ 2027 WITH YOU ✨", "Will You Be My Forever?");
+  buildBannerArch(VILLAGE_POS.x, VILLAGE_POS.z + 24, 0, 9.2, "CHEERS TO 2027!", "Joy, Fireworks & Romance");
+
+  // Standing Glowing Street Posters
+  const posterTex = makeNewYearBannerTex("2027", "HAPPY NEW YEAR ♥", "#ff8fab");
+  const posterMat = new THREE.MeshBasicMaterial({ map: posterTex, side: THREE.DoubleSide });
+  [[9, 158, -0.35], [-9, 158, 0.35], [VILLAGE_POS.x - 10, VILLAGE_POS.z + 6, 0.6], [VILLAGE_POS.x + 12, VILLAGE_POS.z + 2, -0.5]].forEach(([px, pz, ry]) => {
+    const py = getTerrainHeight(px, pz);
+    const pg = new THREE.Group(); pg.position.set(px, py, pz); pg.rotation.y = ry;
+    const stand = new THREE.Mesh(new THREE.BoxGeometry(0.18, 3.0, 0.18), woodMat); stand.position.y = 1.5;
+    const board = new THREE.Mesh(new THREE.PlaneGeometry(2.8, 1.55), posterMat); board.position.set(0, 2.55, 0.1);
+    pg.add(stand, board); nyGroup.add(pg);
+  });
+
+  // 6 Sparkling Ground Cracker / Anar Fountain Pots!
+  const fountains = [];
+  const fPotGeo = new THREE.ConeGeometry(0.32, 0.55, 8);
+  const fPotMat = new THREE.MeshStandardMaterial({ color: 0xb91c1c, roughness: 0.5 });
+  const fountainSpots = [
+    [-5.5, 154], [5.5, 154], [TEMPLE_POS.x - 6, TEMPLE_POS.z + 15],
+    [TEMPLE_POS.x + 6, TEMPLE_POS.z + 15], [VILLAGE_POS.x - 5, VILLAGE_POS.z + 22], [VILLAGE_POS.x + 5, VILLAGE_POS.z + 22],
+  ];
+  const sparkCount = 26;
+  fountainSpots.forEach(([fx, fz], fi) => {
+    const fy = getTerrainHeight(fx, fz);
+    const pot = new THREE.Mesh(fPotGeo, fPotMat); pot.position.set(fx, fy + 0.28, fz); nyGroup.add(pot);
+    const sPos = new Float32Array(sparkCount * 3);
+    const sSeeds = [];
+    for (let i = 0; i < sparkCount; i++) sSeeds.push({ a: rand() * Math.PI * 2, sp: 1.8 + rand() * 2.2, off: rand() * 2 });
+    const sGeo = new THREE.BufferGeometry(); sGeo.setAttribute("position", new THREE.BufferAttribute(sPos, 3));
+    const sMat = new THREE.PointsMaterial({ color: fi % 2 === 0 ? 0xffd166 : 0xff8fab, size: 0.48, map: softTex, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false });
+    const pts = new THREE.Points(sGeo, sMat); nyGroup.add(pts);
+    fountains.push({ pts, sGeo, sSeeds, fx, fy, fz });
+  });
+  scene.add(nyGroup);
+
+  // Celebratory Golden Confetti Shower!
+  const confCount = 180;
+  const confPos = new Float32Array(confCount * 3);
+  const confVel = [];
+  for (let i = 0; i < confCount; i++) {
+    confPos[i * 3] = 0; confPos[i * 3 + 1] = -999; confPos[i * 3 + 2] = 0;
+    confVel.push({ x: (rand() - 0.5) * 6, y: -2.5 - rand() * 3.5, z: (rand() - 0.5) * 6 });
+  }
+  const confGeo = new THREE.BufferGeometry(); confGeo.setAttribute("position", new THREE.BufferAttribute(confPos, 3));
+  const confMat = new THREE.PointsMaterial({ color: 0xffe066, size: 0.65, transparent: true, opacity: 0.0, depthWrite: false });
+  const confPts = new THREE.Points(confGeo, confMat); scene.add(confPts);
+  let confettiLife = 0;
+  function triggerConfettiShower(cx, cy, cz) {
+    confettiLife = 6.5;
+    const arr = confGeo.attributes.position.array;
+    for (let i = 0; i < confCount; i++) {
+      arr[i * 3] = cx + (rand() - 0.5) * 28;
+      arr[i * 3 + 1] = cy + 12 + rand() * 14;
+      arr[i * 3 + 2] = cz + (rand() - 0.5) * 28;
+    }
+    confGeo.attributes.position.needsUpdate = true;
+    confMat.opacity = 1.0;
   }
 
   // --- 8. FULL ADVENTURE FUN: 6 SKY JUMP PADS, 8 SPEED-BOOST RINGS & COUPLE SWING SET ---
@@ -369,6 +497,7 @@ export function createActivities(scene) {
     swingPivot,
     spawnSkyLantern,
     spawnFirework,
+    triggerConfettiShower,
     resetCollectibles() {
       coins.forEach((c) => { c.userData.collected = false; c.visible = true; });
       chests.forEach((ch) => {
@@ -394,6 +523,29 @@ export function createActivities(scene) {
         if (br.userData.cooldown > 0) br.userData.cooldown -= dt;
       }
       swingPivot.rotation.x = Math.sin(time * (ridingMode === "swing" ? 2.4 : 1.0)) * (ridingMode === "swing" ? 0.56 : 0.1);
+      // Sparkling New Year ground cracker fountains!
+      for (const f of fountains) {
+        const fp = f.sGeo.attributes.position.array;
+        for (let i = 0; i < sparkCount; i++) {
+          const s = f.sSeeds[i];
+          const t = ((time * s.sp + s.off) % 1.4) / 1.4;
+          fp[i * 3] = f.fx + Math.cos(s.a) * t * 1.4;
+          fp[i * 3 + 1] = f.fy + 0.55 + (t * 4.8 - t * t * 2.8);
+          fp[i * 3 + 2] = f.fz + Math.sin(s.a) * t * 1.4;
+        }
+        f.sGeo.attributes.position.needsUpdate = true;
+      }
+      if (confettiLife > 0) {
+        confettiLife -= dt;
+        const cp = confGeo.attributes.position.array;
+        for (let i = 0; i < confCount; i++) {
+          cp[i * 3] += Math.sin(time * 2.5 + i) * 1.2 * dt;
+          cp[i * 3 + 1] += confVel[i].y * dt;
+          cp[i * 3 + 2] += Math.cos(time * 2.1 + i) * 1.2 * dt;
+        }
+        confGeo.attributes.position.needsUpdate = true;
+        confMat.opacity = Math.min(1, confettiLife * 0.5);
+      }
       // Subtle burner flicker on balloon
       burnerLight.intensity = 2.0 + Math.sin(time * 12) * 0.6;
       if (ridingMode !== "balloon") {

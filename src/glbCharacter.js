@@ -651,6 +651,38 @@ export function instantiateGLBCharacter(gender = "male", isPartner = false, init
         return;
       }
 
+      if (effectivePose === "toast") {
+        // Happy New Year 2027 Cheers / Toast pose!
+        const bob = Math.sin(animPhase * 1.8) * 0.04;
+        model.position.y = basePosY + Math.abs(bob) * 0.4;
+        model.rotation.x = 0;
+        setBoneCharDelta("Spine", -0.05, 0, bob * 0.5, true);
+        setBoneCharDelta("Head", -0.1, 0, bob * 0.4);
+        setBoneCharDelta("LeftUpLeg", 0, 0, -0.04, true); setBoneCharDelta("LeftLeg", 0);
+        setBoneCharDelta("RightUpLeg", 0, 0, 0.04, true); setBoneCharDelta("RightLeg", 0);
+        setBoneCharDelta("LeftArm", -0.25, 0, leftDropZ * 0.85, true);
+        setBoneCharDelta("LeftForeArm", -0.65, 0.2, leftForeDropZ * 0.5);
+        setBoneCharDelta("RightArm", -1.45, -0.12, rightDropZ * 0.22, true);
+        setBoneCharDelta("RightForeArm", -1.85 + bob * 3.0, -0.15, 0.08);
+        return;
+      }
+
+      if (effectivePose === "cheer") {
+        // Excited New Year 2027 celebration jump & arms high!
+        const hp = Math.abs(Math.sin(animPhase * 2.4));
+        model.position.y = basePosY + hp * 0.22;
+        model.rotation.x = 0;
+        setBoneCharDelta("Spine", -0.08, 0, Math.sin(animPhase * 1.2) * 0.06, true);
+        setBoneCharDelta("Head", -0.16, 0, 0);
+        setBoneCharDelta("LeftUpLeg", -hp * 0.14, 0, -0.08, true); setBoneCharDelta("LeftLeg", hp * 0.26);
+        setBoneCharDelta("RightUpLeg", -hp * 0.14, 0, 0.08, true); setBoneCharDelta("RightLeg", hp * 0.26);
+        setBoneCharDelta("LeftArm", -0.22, 0, isFemale ? 1.32 : 2.32, true);
+        setBoneCharDelta("LeftForeArm", -0.2, 0, isFemale ? 1.48 : 2.48);
+        setBoneCharDelta("RightArm", -0.22, 0, isFemale ? -1.32 : -2.32, true);
+        setBoneCharDelta("RightForeArm", -0.2, 0, isFemale ? -1.48 : -2.48);
+        return;
+      }
+
       if (effectivePose === "waltz") {
         // Synchronized romantic couple dance sway!
         const d = Math.sin(animPhase * 1.45);
