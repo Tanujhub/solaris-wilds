@@ -297,12 +297,76 @@ export function createActivities(scene) {
     fwFlashLife = 1.0;
   }
 
+  // --- 8. FULL ADVENTURE FUN: 6 SKY JUMP PADS, 8 SPEED-BOOST RINGS & COUPLE SWING SET ---
+  const jumpPads = [];
+  const padGeo = new THREE.CylinderGeometry(2.2, 2.6, 0.32, 16);
+  const padMat = new THREE.MeshStandardMaterial({ color: 0x38bdf8, emissive: 0x0ea5e9, emissiveIntensity: 1.4, roughness: 0.2, metalness: 0.5 });
+  const padRingGeo = new THREE.TorusGeometry(2.3, 0.14, 8, 24); padRingGeo.rotateX(Math.PI / 2);
+  const padRingMat = new THREE.MeshBasicMaterial({ color: 0x7dd3fc, transparent: true, opacity: 0.85 });
+  [
+    { x: 10, z: 148 }, { x: -16, z: 66 }, { x: VILLAGE_POS.x + 8, z: VILLAGE_POS.z + 26 },
+    { x: TEMPLE_POS.x - 18, z: TEMPLE_POS.z + 10 }, { x: 120, z: 112 }, { x: 96, z: -32 },
+  ].forEach((sp, i) => {
+    const py = Math.max(WATER_LEVEL + 0.3, getTerrainHeight(sp.x, sp.z));
+    const g = new THREE.Group();
+    g.position.set(sp.x, py + 0.16, sp.z);
+    const pad = new THREE.Mesh(padGeo, padMat);
+    const ring = new THREE.Mesh(padRingGeo, padRingMat); ring.position.y = 0.28;
+    g.add(pad, ring);
+    g.userData = { ring, phase: i * 1.1, cooldown: 0 };
+    scene.add(g); jumpPads.push(g);
+  });
+
+  // 8 Golden Speed-Boost Adventure Gates
+  const boostRings = [];
+  const bRingGeo = new THREE.TorusGeometry(2.6, 0.22, 8, 24);
+  const bRingMat = new THREE.MeshStandardMaterial({ color: 0xfacc15, emissive: 0xf59e0b, emissiveIntensity: 1.1, metalness: 0.8, roughness: 0.2 });
+  [
+    [0, 128, 0], [18, 92, 0.4], [32, 48, 0.2], [8, 12, -0.3],
+    [-46, 124, 0.5], [-84, 86, 0.3], [78, 128, -0.4], [148, 98, 0.6],
+  ].forEach(([rx, rz, rot], i) => {
+    const ry = Math.max(WATER_LEVEL + 1.5, getTerrainHeight(rx, rz)) + 2.6;
+    const m = new THREE.Mesh(bRingGeo, bRingMat);
+    m.position.set(rx, ry, rz); m.rotation.y = rot;
+    m.userData = { cooldown: 0, phase: i * 0.8 };
+    scene.add(m); boostRings.push(m);
+  });
+
+  // Cozy Wooden Couple Swing Set overlooking the Temple Lagoon!
+  const swingX = TEMPLE_POS.x + 18, swingZ = TEMPLE_POS.z - 6;
+  const swingY = getTerrainHeight(swingX, swingZ);
+  const swingSet = new THREE.Group();
+  swingSet.position.set(swingX, swingY, swingZ);
+  swingSet.rotation.y = 0.45;
+  [-2.2, 2.2].forEach((sx) => {
+    const p1 = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.16, 4.8, 6), woodMat);
+    p1.position.set(sx, 2.3, -0.9); p1.rotation.x = 0.22; p1.castShadow = true;
+    const p2 = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.16, 4.8, 6), woodMat);
+    p2.position.set(sx, 2.3, 0.9); p2.rotation.x = -0.22; p2.castShadow = true;
+    swingSet.add(p1, p2);
+  });
+  const topBar = new THREE.Mesh(new THREE.CylinderGeometry(0.15, 0.15, 5.2, 8), woodMat);
+  topBar.rotation.z = Math.PI / 2; topBar.position.y = 4.4; topBar.castShadow = true;
+  const swingPivot = new THREE.Group();
+  swingPivot.position.set(0, 4.35, 0);
+  const ropeL = new THREE.Mesh(new THREE.CylinderGeometry(0.035, 0.035, 3.2, 5), ropeMat); ropeL.position.set(-1.1, -1.6, 0);
+  const ropeR = ropeL.clone(); ropeR.position.x = 1.1;
+  const swingSeat = new THREE.Mesh(new THREE.BoxGeometry(2.6, 0.18, 0.95), woodMat);
+  swingSeat.position.set(0, -3.2, 0); swingSeat.castShadow = true;
+  swingPivot.add(ropeL, ropeR, swingSeat);
+  swingSet.add(topBar, swingPivot);
+  scene.add(swingSet);
+
   return {
     balloon,
     rideBoat,
     picnicPos,
     coins,
     chests,
+    jumpPads,
+    boostRings,
+    swingPos: { x: swingX, y: swingY + 1.15, z: swingZ, rotY: 0.45 },
+    swingPivot,
     spawnSkyLantern,
     spawnFirework,
     resetCollectibles() {
@@ -320,6 +384,16 @@ export function createActivities(scene) {
         rideBoat.position.y = WATER_LEVEL + 0.35 + Math.sin(time * 1.9) * 0.14;
         rideBoat.rotation.z = Math.sin(time * 1.4) * 0.04;
       }
+      // Animate Jump Pads, Speed-Boost Rings & Romantic Swing!
+      for (const jp of jumpPads) {
+        jp.userData.ring.position.y = 0.25 + ((time * 1.8 + jp.userData.phase) % 1.0) * 1.5;
+        if (jp.userData.cooldown > 0) jp.userData.cooldown -= dt;
+      }
+      for (const br of boostRings) {
+        br.rotation.z = time * 1.6 + br.userData.phase;
+        if (br.userData.cooldown > 0) br.userData.cooldown -= dt;
+      }
+      swingPivot.rotation.x = Math.sin(time * (ridingMode === "swing" ? 2.4 : 1.0)) * (ridingMode === "swing" ? 0.56 : 0.1);
       // Subtle burner flicker on balloon
       burnerLight.intensity = 2.0 + Math.sin(time * 12) * 0.6;
       if (ridingMode !== "balloon") {

@@ -908,25 +908,133 @@ export function populateWorld(scene) {
   const mistGeo = new THREE.BufferGeometry(); mistGeo.setAttribute("position", new THREE.BufferAttribute(mistPos, 3));
   scene.add(new THREE.Points(mistGeo, new THREE.PointsMaterial({ color: 0xe6f0f5, size: 7.5, map: softSpriteTex, transparent: true, opacity: 0.4, depthWrite: false })));
 
-  // Harbor Village
+  // --- ENTERABLE HARBOR VILLAGE COTTAGES (Open doorways + Cozy Double Beds + Furniture!) ---
   const villageGroup = new THREE.Group();
+  const beds = [];
+  const interiorZones = [];
   const wallMat = new THREE.MeshStandardMaterial({ map: stonePBR.map, normalMap: stonePBR.normalMap, color: 0xd9d0be, roughnessMap: stonePBR.roughnessMap, roughness: 1.0 });
   const roofMat = new THREE.MeshStandardMaterial({ color: 0x7d352a, roughness: 0.85 });
   const winGlowMat = new THREE.MeshStandardMaterial({ color: 0xffebb0, emissive: 0xffa834, emissiveIntensity: 1.4, roughness: 0.25 });
-  [{ x: -18, z: -12, r: 0.3 }, { x: 14, z: -16, r: -0.4 }, { x: -22, z: 14, r: 1.1 }, { x: 18, z: 12, r: -1.2 }, { x: 2, z: -26, r: 0.0 }, { x: -4, z: 24, r: Math.PI }].forEach((sp) => {
+  const blanketCols = [0xc94f6e, 0x3b6fd8, 0x588157, 0xd48c45, 0x8b5fbf, 0x2b8c8e];
+  const pillowMat = new THREE.MeshStandardMaterial({ color: 0xf6f0e4, roughness: 0.9 });
+  const mattressMat = new THREE.MeshStandardMaterial({ color: 0xebe3d3, roughness: 0.88 });
+  const rugColors = [0x8c3a44, 0x385872, 0x4f6840, 0x8a6035, 0x5d4372, 0x2e6466];
+
+  const cottageSpots = [
+    { x: -18, z: -12, r: 0.3, name: "Rose Cottage" },
+    { x: 14, z: -16, r: -0.4, name: "Lagoon Villa" },
+    { x: -22, z: 14, r: 1.1, name: "Cedar Home" },
+    { x: 18, z: 12, r: -1.2, name: "Sunset House" },
+    { x: 2, z: -26, r: 0.0, name: "Meadow Suite" },
+    { x: -4, z: 24, r: Math.PI, name: "Harbor Retreat" },
+  ];
+  cottageSpots.forEach((sp, idx) => {
     const cx = VILLAGE_POS.x + sp.x, cz = VILLAGE_POS.z + sp.z;
-    const house = new THREE.Group(); house.position.set(cx, getTerrainHeight(cx, cz), cz); house.rotation.y = sp.r;
-    const body = new THREE.Mesh(new THREE.BoxGeometry(8.5, 5.2, 6.8), wallMat); body.position.y = 2.6; body.castShadow = true; body.receiveShadow = true;
-    const roof = new THREE.Mesh(new THREE.ConeGeometry(6.6, 4.0, 4), roofMat); roof.rotation.y = Math.PI / 4; roof.position.y = 7.0; roof.castShadow = true;
-    const door = new THREE.Mesh(new THREE.BoxGeometry(1.5, 2.7, 0.25), woodMat); door.position.set(0, 1.35, 3.42);
-    const step = new THREE.Mesh(new THREE.BoxGeometry(2.1, 0.3, 0.85), stoneMat); step.position.set(0, 0.15, 3.85);
-    const knob = new THREE.Mesh(new THREE.SphereGeometry(0.11, 6, 6), new THREE.MeshStandardMaterial({ color: 0xf4c553, metalness: 0.9, roughness: 0.2 })); knob.position.set(0.48, 1.3, 3.58);
-    const winL = new THREE.Mesh(new THREE.BoxGeometry(1.4, 1.3, 0.2), winGlowMat); winL.position.set(-2.3, 2.9, 3.42);
-    const winR = winL.clone(); winR.position.x = 2.3;
-    const chim = new THREE.Mesh(new THREE.BoxGeometry(1.0, 2.4, 1.0), stoneMat); chim.position.set(2.4, 6.6, -1.2);
-    house.add(body, roof, door, step, knob, winL, winR, chim);
+    const cy = getTerrainHeight(cx, cz);
+    const house = new THREE.Group();
+    house.position.set(cx, cy, cz);
+    house.rotation.y = sp.r;
+
+    const W = 9.6, D = 8.4, H = 5.4, T = 0.38;
+    // Wooden interior floor + front stone doorstep
+    const floor = new THREE.Mesh(new THREE.BoxGeometry(W, 0.24, D), woodMat);
+    floor.position.y = 0.12; floor.receiveShadow = true;
+    const step = new THREE.Mesh(new THREE.BoxGeometry(3.2, 0.24, 1.1), stoneMat);
+    step.position.set(0, 0.12, D * 0.5 + 0.52); step.receiveShadow = true;
+    house.add(floor, step);
+
+    // 4 real walls with a WIDE 3.0m OPEN DOORWAY on the front (+Z)
+    const backWall = new THREE.Mesh(new THREE.BoxGeometry(W, H, T), wallMat);
+    backWall.position.set(0, H * 0.5, -D * 0.5 + T * 0.5); backWall.castShadow = true; backWall.receiveShadow = true;
+    const leftWall = new THREE.Mesh(new THREE.BoxGeometry(T, H, D), wallMat);
+    leftWall.position.set(-W * 0.5 + T * 0.5, H * 0.5, 0); leftWall.castShadow = true; leftWall.receiveShadow = true;
+    const rightWall = new THREE.Mesh(new THREE.BoxGeometry(T, H, D), wallMat);
+    rightWall.position.set(W * 0.5 - T * 0.5, H * 0.5, 0); rightWall.castShadow = true; rightWall.receiveShadow = true;
+    const wingW = (W - 3.0) * 0.5;
+    const frontL = new THREE.Mesh(new THREE.BoxGeometry(wingW, H, T), wallMat);
+    frontL.position.set(-(1.5 + wingW * 0.5), H * 0.5, D * 0.5 - T * 0.5); frontL.castShadow = true; frontL.receiveShadow = true;
+    const frontR = new THREE.Mesh(new THREE.BoxGeometry(wingW, H, T), wallMat);
+    frontR.position.set(1.5 + wingW * 0.5, H * 0.5, D * 0.5 - T * 0.5); frontR.castShadow = true; frontR.receiveShadow = true;
+    const lintel = new THREE.Mesh(new THREE.BoxGeometry(3.2, 1.8, T), wallMat);
+    lintel.position.set(0, H - 0.9, D * 0.5 - T * 0.5);
+    // Wooden doorframe posts + porch lantern
+    const dfL = new THREE.Mesh(new THREE.BoxGeometry(0.18, 3.6, 0.5), woodMat); dfL.position.set(-1.5, 1.8, D * 0.5 - 0.1);
+    const dfR = dfL.clone(); dfR.position.x = 1.5;
+    const dfTop = new THREE.Mesh(new THREE.BoxGeometry(3.3, 0.2, 0.5), woodMat); dfTop.position.set(0, 3.6, D * 0.5 - 0.1);
+    const porchLamp = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.4, 0.32), lanternMat);
+    porchLamp.position.set(1.8, 3.4, D * 0.5 + 0.35);
+    // Open hinged wooden door tucked inward against the frame
+    const door = new THREE.Mesh(new THREE.BoxGeometry(1.5, 3.4, 0.16), woodMat);
+    door.position.set(-1.45, 1.7, D * 0.5 - 1.0); door.rotation.y = Math.PI * 0.46;
+
+    // Glowing windows + pitched roof + chimney
+    const winL = new THREE.Mesh(new THREE.BoxGeometry(1.5, 1.4, 0.45), winGlowMat); winL.position.set(-3.1, 2.9, D * 0.5 - 0.12);
+    const winR = winL.clone(); winR.position.x = 3.1;
+    const roof = new THREE.Mesh(new THREE.ConeGeometry(7.9, 4.2, 4), roofMat);
+    roof.rotation.y = Math.PI / 4; roof.position.y = H + 2.05; roof.castShadow = true;
+    const chim = new THREE.Mesh(new THREE.BoxGeometry(1.0, 2.6, 1.0), stoneMat); chim.position.set(2.8, H + 1.8, -1.5);
+    house.add(backWall, leftWall, rightWall, frontL, frontR, lintel, dfL, dfR, dfTop, porchLamp, door, winL, winR, roof, chim);
+
+    // --- COZY INTERIOR: DOUBLE BED, PILLOWS, BLANKET, RUG, NIGHTSTAND & LAMP ---
+    const bedGroup = new THREE.Group();
+    bedGroup.position.set(-1.9, 0.24, -1.95);
+    const bedFrame = new THREE.Mesh(new THREE.BoxGeometry(2.6, 0.38, 3.1), woodMat);
+    bedFrame.position.y = 0.22; bedFrame.castShadow = true;
+    const headboard = new THREE.Mesh(new THREE.BoxGeometry(2.7, 1.35, 0.18), woodMat);
+    headboard.position.set(0, 0.68, -1.52);
+    const mattress = new THREE.Mesh(new THREE.BoxGeometry(2.42, 0.34, 2.9), mattressMat);
+    mattress.position.y = 0.54;
+    const blanket = new THREE.Mesh(
+      new THREE.BoxGeometry(2.48, 0.38, 1.95),
+      new THREE.MeshStandardMaterial({ color: blanketCols[idx % blanketCols.length], roughness: 0.9 })
+    );
+    blanket.position.set(0, 0.56, 0.45);
+    [-0.58, 0.58].forEach((px) => {
+      const pil = new THREE.Mesh(new THREE.BoxGeometry(0.9, 0.22, 0.58), pillowMat);
+      pil.position.set(px, 0.78, -0.98);
+      bedGroup.add(pil);
+    });
+    bedGroup.add(bedFrame, headboard, mattress, blanket);
+
+    const rug = new THREE.Mesh(
+      new THREE.BoxGeometry(4.4, 0.04, 3.2),
+      new THREE.MeshStandardMaterial({ color: rugColors[idx % rugColors.length], roughness: 0.96 })
+    );
+    rug.position.set(0.8, 0.26, 0.8);
+    const nightstand = new THREE.Mesh(new THREE.BoxGeometry(0.9, 0.82, 0.9), woodMat);
+    nightstand.position.set(0.05, 0.65, -2.9);
+    const lampBase = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.22, 0.55, 8), lanternMat);
+    lampBase.position.set(0.05, 1.32, -2.9);
+    const painting = new THREE.Mesh(
+      new THREE.BoxGeometry(2.2, 1.4, 0.1),
+      new THREE.MeshStandardMaterial({ color: 0xe6a882, roughness: 0.5 })
+    );
+    painting.position.set(2.0, 2.9, -D * 0.5 + 0.45);
+    house.add(bedGroup, rug, nightstand, lampBase, painting);
+    if (idx === 0 || idx === 1) {
+      const roomLight = new THREE.PointLight(0xffcb80, 3.8, 16, 1.5);
+      roomLight.position.set(0, 3.6, -0.6);
+      house.add(roomLight);
+    }
+
     villageGroup.add(house);
-    colliders.push({ x: cx, z: cz, r: 4.8 });
+
+    // Exact world-space wall colliders leaving the front doorway OPEN!
+    const cosR = Math.cos(sp.r), sinR = Math.sin(sp.r);
+    const toW = (lx, lz) => ({ x: cx + lx * cosR + lz * sinR, z: cz - lx * sinR + lz * cosR });
+    // Back wall spheres
+    [-3.6, -1.2, 1.2, 3.6].forEach((lx) => { const p = toW(lx, -D * 0.5 + 0.2); colliders.push({ x: p.x, z: p.z, r: 1.05 }); });
+    // Left & right walls
+    [-2.4, 0, 2.4].forEach((lz) => {
+      const pl = toW(-W * 0.5 + 0.2, lz); colliders.push({ x: pl.x, z: pl.z, r: 1.05 });
+      const pr = toW(W * 0.5 - 0.2, lz); colliders.push({ x: pr.x, z: pr.z, r: 1.05 });
+    });
+    // Front wall wings ONLY (wide 3.0m center door gap stays completely clear!)
+    [-3.6, 3.6].forEach((lx) => { const pf = toW(lx, D * 0.5 - 0.2); colliders.push({ x: pf.x, z: pf.z, r: 1.05 }); });
+
+    const bedW = toW(-1.9, -1.95);
+    beds.push({ x: bedW.x, y: cy + 0.96, z: bedW.z, rotY: sp.r, houseName: sp.name });
+    interiorZones.push({ x: cx, z: cz, r: 5.1 });
   });
   const well = new THREE.Mesh(new THREE.CylinderGeometry(2.1, 2.3, 1.4, 10), stoneMat);
   well.position.set(VILLAGE_POS.x, getTerrainHeight(VILLAGE_POS.x, VILLAGE_POS.z) + 0.7, VILLAGE_POS.z);
@@ -1129,6 +1237,8 @@ export function populateWorld(scene) {
     relics,
     berries,
     colliders,
+    beds,
+    interiorZones,
     update(time, dt, lightPresetName, playerPos, isRaining, templeIgnited = false) {
       uTime.value = time;
       uWind.value = isRaining ? 2.1 : 1.0;

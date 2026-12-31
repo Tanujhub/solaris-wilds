@@ -502,7 +502,7 @@ html, body {
 }
 .style-title { font-size: 12px; font-weight: 700; color: #fff; }
 .style-tabs { display: flex; gap: 4px; }
-.style-tab, .style-pill, .preset-chip, .acc-chip {
+.style-tab, .style-pill, .preset-chip, .acc-chip, .hat-chip, .mask-chip, .dress-chip {
   background: rgba(255, 255, 255, 0.08);
   border: 1px solid rgba(255, 255, 255, 0.16);
   color: #e2e8f0;
@@ -512,7 +512,7 @@ html, body {
   border-radius: 999px;
   cursor: pointer;
 }
-.style-tab.active, .style-pill.active, .preset-chip.active, .acc-chip.active {
+.style-tab.active, .style-pill.active, .preset-chip.active, .acc-chip.active, .hat-chip.active, .mask-chip.active, .dress-chip.active {
   background: rgba(244, 114, 182, 0.3);
   border-color: rgba(244, 114, 182, 0.8);
   color: #fff;

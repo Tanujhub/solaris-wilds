@@ -232,9 +232,9 @@ let playerGender = "male";
 let partnerGenderOverride = null; // null = opposite of player, or "male" / "female"
 let playerName = "Aarav";
 let partnerName = "Ananya";
-const defaultLook = () => ({ ...LOOK_PRESETS.casual, accessory: "none" });
+const defaultLook = () => ({ ...LOOK_PRESETS.casual, hat: "none", mask: "none", dressStyle: "default" });
 let playerLook = defaultLook();
-let partnerLook = { ...LOOK_PRESETS.romance, accessory: "flower_crown" };
+let partnerLook = { ...LOOK_PRESETS.romance, hat: "flower_crown", mask: "none", dressStyle: "gown" };
 let styleTarget = "player"; // "player" | "partner"
 try {
   const saved = JSON.parse(localStorage.getItem("solaris_looks_v1") || "null");
@@ -555,8 +555,10 @@ let currentBiome = "solaris";
 let coinsCollected = 0;
 let coinCombo = 0;
 let comboTimer = 0;
-let ridingMode = null; // null | "balloon" | "boat"
+let ridingMode = null; // null | "balloon" | "boat" | "swing" | "bed"
 let nearVehicle = null;
+let nearBedRef = null;
+let speedBoostTimer = 0;
 let achievements = new Set();
 let bubbleTimer = 0;
 let chatOpen = false;
@@ -590,6 +592,8 @@ function launchFireworkShow(fromRemote = false, x = player.position.x, y = playe
 function toggleRideVehicle() {
   if (ridingMode) {
     ridingMode = null;
+    if (player.userData && player.userData.setPose) player.userData.setPose("normal");
+    currentPose = "normal";
     rideBtn.textContent = "E · Ride";
     showToast("Stepped off safely!", 1.8);
     return;
@@ -606,6 +610,22 @@ function toggleRideVehicle() {
     rideBtn.textContent = "E · Exit Boat";
     unlockAchievement("captain", "Ocean Captain ⛵");
     showToast("⛵ Sailing the Lagoon Boat! WASD / Joystick to steer", 3.2);
+  } else if (nearVehicle === "swing") {
+    ridingMode = "swing";
+    partnerFollowing = true;
+    setPlayerPose("sit", false);
+    rideBtn.textContent = "E · Get Off Swing";
+    unlockAchievement("swing", "Swing Romance 🎢");
+    showToast("🎢 Swinging together beside the lagoon!", 2.8);
+  } else if (nearVehicle === "bed" && nearBedRef) {
+    ridingMode = "bed";
+    partnerFollowing = true;
+    stamina = 100; oxygen = 100;
+    setPlayerPose("sit", false);
+    spawnHeartBurst(nearBedRef.x, nearBedRef.y + 0.5, nearBedRef.z);
+    sound.playHeartChime();
+    rideBtn.textContent = "E · Wake Up";
+    showToast(`🛏 Resting in ${nearBedRef.houseName}! Energy restored!`, 3.0);
   }
 }
 
@@ -615,9 +635,26 @@ function setPlayerPose(poseName, fromRemote = false) {
     player.userData.setPose(currentPose);
   }
   document.querySelectorAll(".pose-btn").forEach((b) => b.classList.toggle("active", b.dataset.pose === currentPose));
-  if (currentPose === "heart" || currentPose === "propose" || currentPose === "hug") {
-    spawnHeartBurst(player.position.x, player.position.y, player.position.z);
+  const couplePoses = currentPose === "kiss" || currentPose === "waltz" || currentPose === "dance" || currentPose === "hug";
+  if (couplePoses && partnerFollowing && !mp.connected && !ridingMode) {
+    // Synchronize partner smoothly right across from player for Kiss / Waltz / Couple Dance / Hug!
+    const sep = currentPose === "kiss" ? 0.78 : currentPose === "hug" ? 0.92 : 1.32;
+    const fx = Math.sin(player.rotation.y), fz = Math.cos(player.rotation.y);
+    partner.position.x = player.position.x + fx * sep;
+    partner.position.z = player.position.z + fz * sep;
+    partner.position.y = Math.max(WATER_LEVEL + 0.5, getWalkHeight(partner.position.x, partner.position.z));
+    partner.rotation.y = player.rotation.y + Math.PI;
+    if (partner.userData && partner.userData.setPose) partner.userData.setPose(currentPose);
+  }
+  if (currentPose === "kiss" || currentPose === "heart" || currentPose === "propose" || currentPose === "hug" || currentPose === "waltz") {
+    spawnHeartBurst(
+      (player.position.x + partner.position.x) * 0.5,
+      Math.max(player.position.y, partner.position.y) + 0.4,
+      (player.position.z + partner.position.z) * 0.5
+    );
     sound.playHeartChime();
+    if (currentPose === "kiss") unlockAchievement("kiss", "First Kiss 💋");
+    if (currentPose === "waltz") unlockAchievement("waltz", "First Dance 💞");
   }
   if (!fromRemote && mp.connected) mp.sendEvent({ type: "pose", pose: currentPose });
 }
@@ -1102,7 +1139,9 @@ function refreshStyleUI() {
   styleBoyBtn.classList.toggle("active", g === "male");
   styleGirlBtn.classList.toggle("active", g === "female");
   document.querySelectorAll(".style-tab").forEach((b) => b.classList.toggle("active", b.dataset.target === styleTarget));
-  document.querySelectorAll(".acc-chip").forEach((b) => b.classList.toggle("active", b.dataset.acc === (lk.accessory || "none")));
+  document.querySelectorAll(".hat-chip").forEach((b) => b.classList.toggle("active", b.dataset.hat === (lk.hat || "none")));
+  document.querySelectorAll(".mask-chip").forEach((b) => b.classList.toggle("active", b.dataset.mask === (lk.mask || "none")));
+  document.querySelectorAll(".dress-chip").forEach((b) => b.classList.toggle("active", b.dataset.dress === (lk.dressStyle || "default")));
   Object.keys(SWATCH_PALETTES).forEach((key) => {
     const wrap = document.getElementById(`sw-${key}`);
     if (!wrap) return;
@@ -1181,10 +1220,23 @@ document.querySelectorAll(".preset-chip").forEach((btn) => {
     showToast(`Applied ${btn.textContent} outfit!`, 1.6);
   });
 });
-document.querySelectorAll(".acc-chip").forEach((btn) => {
+document.querySelectorAll(".hat-chip").forEach((btn) => {
   btn.addEventListener("click", () => {
-    activeLookObj().accessory = btn.dataset.acc;
+    activeLookObj().hat = btn.dataset.hat;
     applyAndSaveCurrentLook();
+  });
+});
+document.querySelectorAll(".mask-chip").forEach((btn) => {
+  btn.addEventListener("click", () => {
+    activeLookObj().mask = btn.dataset.mask;
+    applyAndSaveCurrentLook();
+  });
+});
+document.querySelectorAll(".dress-chip").forEach((btn) => {
+  btn.addEventListener("click", () => {
+    activeLookObj().dressStyle = btn.dataset.dress;
+    applyAndSaveCurrentLook();
+    showToast(`Outfit style: ${btn.textContent}`, 1.5);
   });
 });
 document.querySelectorAll(".pose-btn").forEach((btn) => {
@@ -1546,7 +1598,8 @@ function animate() {
 
   const terrainYBefore = getTerrainHeight(player.position.x, player.position.z);
   const inWaterNow = (WATER_LEVEL - terrainYBefore) > 0.45;
-  const boost = swiftBootsUnlocked ? 1.18 : 1.0;
+  if (speedBoostTimer > 0) speedBoostTimer -= dt;
+  const boost = (swiftBootsUnlocked ? 1.18 : 1.0) * (speedBoostTimer > 0 ? 1.48 : 1.0);
   const speed = (inWaterNow ? (sprinting ? 14 : 9.2) : (sprinting ? 26 : 14.5)) * boost;
 
   const fwd = new THREE.Vector3(-Math.sin(camYaw), 0, -Math.cos(camYaw));
@@ -1584,20 +1637,30 @@ function animate() {
     resolveSolidCollisions(player.position, 0.65);
   }
 
-  // Check proximity to rideable Hot-Air Balloon & Boat!
+  // Check proximity to rideable Hot-Air Balloon, Boat, Couple Swing & Cottage Beds!
   if (!ridingMode) {
     const db = Math.hypot(player.position.x - activities.balloon.position.x, player.position.z - activities.balloon.position.z);
     const ds = Math.hypot(player.position.x - activities.rideBoat.position.x, player.position.z - activities.rideBoat.position.z);
-    if (db < 6.5) {
+    const dsw = Math.hypot(player.position.x - activities.swingPos.x, player.position.z - activities.swingPos.z);
+    let closeBed = null, minBedD = 3.8;
+    for (const b of worldProps.beds) {
+      const bd = Math.hypot(player.position.x - b.x, player.position.z - b.z);
+      if (bd < minBedD) { minBedD = bd; closeBed = b; }
+    }
+    if (closeBed) {
+      nearVehicle = "bed"; nearBedRef = closeBed;
+      rideBtn.textContent = "E · Rest 🛏"; rideBtn.classList.remove("hidden");
+    } else if (dsw < 4.5) {
+      nearVehicle = "swing";
+      rideBtn.textContent = "E · Swing 🎢"; rideBtn.classList.remove("hidden");
+    } else if (db < 6.5) {
       nearVehicle = "balloon";
-      rideBtn.textContent = "E · Balloon 🎈";
-      rideBtn.classList.remove("hidden");
+      rideBtn.textContent = "E · Balloon 🎈"; rideBtn.classList.remove("hidden");
     } else if (ds < 7.5) {
       nearVehicle = "boat";
-      rideBtn.textContent = "E · Sail ⛵";
-      rideBtn.classList.remove("hidden");
+      rideBtn.textContent = "E · Sail ⛵"; rideBtn.classList.remove("hidden");
     } else {
-      nearVehicle = null;
+      nearVehicle = null; nearBedRef = null;
       rideBtn.classList.add("hidden");
     }
   }
@@ -1629,6 +1692,26 @@ function animate() {
     activities.rideBoat.position.y = WATER_LEVEL + 0.35 + Math.sin(elapsed * 2.2) * 0.14;
     player.position.set(activities.rideBoat.position.x - 0.5, activities.rideBoat.position.y + 0.65, activities.rideBoat.position.z);
     partner.position.set(activities.rideBoat.position.x + 0.5, activities.rideBoat.position.y + 0.65, activities.rideBoat.position.z);
+    vy = 0; grounded = true;
+  } else if (ridingMode === "swing") {
+    const swAng = activities.swingPivot.rotation.x;
+    const ox = Math.cos(activities.swingPos.rotY) * 0.55;
+    const oz = -Math.sin(activities.swingPos.rotY) * 0.55;
+    const sx = activities.swingPos.x + Math.sin(activities.swingPos.rotY) * Math.sin(swAng) * 3.1;
+    const sz = activities.swingPos.z + Math.cos(activities.swingPos.rotY) * Math.sin(swAng) * 3.1;
+    const sy = activities.swingPos.y + (1 - Math.cos(swAng)) * 1.4;
+    player.position.set(sx - ox, sy, sz - oz);
+    partner.position.set(sx + ox, sy, sz + oz);
+    player.rotation.y = activities.swingPos.rotY;
+    partner.rotation.y = activities.swingPos.rotY;
+    vy = 0; grounded = true;
+  } else if (ridingMode === "bed" && nearBedRef) {
+    const bxO = Math.cos(nearBedRef.rotY) * 0.58;
+    const bzO = -Math.sin(nearBedRef.rotY) * 0.58;
+    player.position.set(nearBedRef.x - bxO, nearBedRef.y, nearBedRef.z - bzO);
+    partner.position.set(nearBedRef.x + bxO, nearBedRef.y, nearBedRef.z + bzO);
+    player.rotation.y = nearBedRef.rotY;
+    partner.rotation.y = nearBedRef.rotY;
     vy = 0; grounded = true;
   }
 
@@ -1750,10 +1833,11 @@ function animate() {
       camera.position.z - Math.cos(camYaw) * Math.cos(camPitch)
     );
   } else {
-    const isClose = cameraMode === "close";
-    const camDist = isClose ? 4.3 : 10.5;
-    const camHeight = isClose ? 2.15 : 3.6;
-    const sideOff = isClose ? 0.55 : 0.0;
+    const inCottage = worldProps.interiorZones.some((z) => Math.hypot(player.position.x - z.x, player.position.z - z.z) < z.r);
+    const isClose = cameraMode === "close" || inCottage;
+    const camDist = inCottage ? 3.25 : isClose ? 4.3 : 10.5;
+    const camHeight = inCottage ? 1.85 : isClose ? 2.15 : 3.6;
+    const sideOff = isClose && !inCottage ? 0.55 : 0.0;
     const desired = new THREE.Vector3(
       player.position.x + Math.sin(camYaw) * Math.cos(camPitch) * camDist + Math.cos(camYaw) * sideOff,
       player.position.y + camHeight + Math.sin(camPitch) * camDist,
@@ -1791,6 +1875,32 @@ function animate() {
   if (Math.hypot(player.position.x - activities.picnicPos.x, player.position.z - activities.picnicPos.z) < 4.5 && stamina < 99) {
     stamina = Math.min(100, stamina + 40 * dt);
     if (Math.random() < 0.025) spawnHeartBurst(activities.picnicPos.x, player.position.y, activities.picnicPos.z);
+  }
+
+  // Sky Jump Pads (bouncy solar launch springs!)
+  for (const jp of activities.jumpPads) {
+    if (jp.userData.cooldown > 0) continue;
+    if (!ridingMode && Math.hypot(player.position.x - jp.position.x, player.position.z - jp.position.z) < 2.6 && Math.abs(player.position.y - jp.position.y) < 2.2) {
+      jp.userData.cooldown = 1.6;
+      vy = 32;
+      grounded = false;
+      sound.playJump();
+      spawnSplash(player.position.x, player.position.y + 0.5, player.position.z);
+      showToast("🚀 BOING! Sky Jump Boost!", 1.8);
+    }
+  }
+
+  // Golden Speed-Boost Adventure Rings (+25 coins + speed surge!)
+  for (const br of activities.boostRings) {
+    if (br.userData.cooldown > 0) continue;
+    if (player.position.distanceTo(br.position) < 3.4) {
+      br.userData.cooldown = 10.0;
+      coinsCollected += 25;
+      coinCountEl.textContent = String(coinsCollected);
+      speedBoostTimer = 5.5;
+      sound.playCoinPickup(5);
+      showToast("⚡ Speed Boost Ring! (+25 Coins)", 2.2);
+    }
   }
 
   // Starlight Coins Pickup (rising pitch combo chime!)
@@ -1913,6 +2023,7 @@ function animate() {
       const toPX = player.position.x - partner.position.x;
       const toPZ = player.position.z - partner.position.z;
       const distToP = Math.hypot(toPX, toPZ);
+      const isCoupleSyncedPose = currentPose === "kiss" || currentPose === "waltz" || currentPose === "dance" || currentPose === "hug";
       const turnToward = (tx, tz, rate) => {
         const targetRot = Math.atan2(tx - partner.position.x, tz - partner.position.z);
         let dRot = targetRot - partner.rotation.y;
@@ -1920,18 +2031,23 @@ function animate() {
         while (dRot < -Math.PI) dRot += Math.PI * 2;
         partner.rotation.y += dRot * (1 - Math.exp(-rate * dt));
       };
-      if (typeof window._partnerMoving === "undefined") window._partnerMoving = false;
-      if (distToP > 3.1) window._partnerMoving = true;
-      else if (distToP < 2.15) window._partnerMoving = false;
+      if (isCoupleSyncedPose) {
+        window._partnerMoving = false;
+        turnToward(player.position.x, player.position.z, 12.0);
+      } else {
+        if (typeof window._partnerMoving === "undefined") window._partnerMoving = false;
+        if (distToP > 3.1) window._partnerMoving = true;
+        else if (distToP < 2.15) window._partnerMoving = false;
+      }
 
-      const pMoving = window._partnerMoving && distToP > 1.8;
+      const pMoving = !isCoupleSyncedPose && window._partnerMoving && distToP > 1.8;
       if (pMoving) {
         const followSpd = Math.min(25, Math.max(7.5, (distToP - 1.6) * 4.0));
         partner.position.x += (toPX / distToP) * followSpd * dt;
         partner.position.z += (toPZ / distToP) * followSpd * dt;
         resolveSolidCollisions(partner.position, 0.58);
         turnToward(player.position.x, player.position.z, 9.0);
-      } else {
+      } else if (!isCoupleSyncedPose) {
         // Soft personal-space separation so player & girl NEVER clip/flicker inside each other!
         if (distToP < 1.38 && distToP > 0.001) {
           const push = (1.38 - distToP) * 0.55;
@@ -1947,7 +2063,7 @@ function animate() {
       partner.position.y = THREE.MathUtils.lerp(partner.position.y, pTargetY, 1 - Math.exp(-10 * dt));
       if (pd.playerLight) pd.playerLight.intensity = currentLight === "night" ? 2.6 : 0.0;
       if (pd.isGLB) {
-        pd.updateAnim(dt, pMoving, distToP > 5.0, pInWater, false);
+        pd.updateAnim(dt, pMoving, distToP > 5.0, pInWater, false, isCoupleSyncedPose ? currentPose : null);
       } else {
         pd.bodyPivot.position.y = Math.sin(elapsed * 2.2) * 0.025;
         if (pMoving) {
