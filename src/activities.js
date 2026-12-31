@@ -228,7 +228,27 @@ export function createActivities(scene) {
     });
   }
 
-  // --- 7. 3D MULTI-COLOR SKY FIREWORKS ---
+  // --- 6B. STAGE 61: 12 FLOATING WATER DIYAS / LOTUS LANTERNS ON SHALLOW LAGOON ---
+  const diyas = [];
+  const diyaBaseMat = new THREE.MeshStandardMaterial({ color: 0xff8fab, roughness: 0.55 });
+  for (let i = 0; i < 12; i++) {
+    const dx = 18 + (i % 4) * 9 + (rand() - 0.5) * 4;
+    const dz = 286 + Math.floor(i / 4) * 10 + (rand() - 0.5) * 4;
+    const dg = new THREE.Group();
+    const petal = new THREE.Mesh(new THREE.CylinderGeometry(0.55, 0.25, 0.18, 8), diyaBaseMat);
+    const flame = new THREE.Mesh(new THREE.SphereGeometry(0.18, 6, 6), burnerMat);
+    flame.position.y = 0.24;
+    dg.add(petal, flame);
+    dg.position.set(dx, WATER_LEVEL + 0.12, dz);
+    dg.userData = { bx: dx, bz: dz, off: i * 0.7 };
+    scene.add(dg);
+    diyas.push(dg);
+  }
+
+  // --- 7. 3D MULTI-COLOR SKY FIREWORKS + DYNAMIC SKY FLASH LIGHT (Stage 61!) ---
+  const fwFlashLight = new THREE.PointLight(0xffe066, 0, 260, 1.2);
+  scene.add(fwFlashLight);
+  let fwFlashLife = 0;
   const fireworks = [];
   const fwColors = [0xff6b9d, 0xffe066, 0x4fd1c5, 0xc77dff, 0xff8fab, 0x70e1f5];
 
@@ -239,13 +259,15 @@ export function createActivities(scene) {
       old.pts.geometry.dispose();
       old.pts.material.dispose();
     }
-    const count = 48;
+    const chosenCol = fwColors[Math.floor(rand() * fwColors.length)];
+    const isRing = rand() > 0.55;
+    const count = 56;
     const pos = new Float32Array(count * 3);
     const vel = [];
     for (let i = 0; i < count; i++) {
-      const theta = rand() * Math.PI * 2;
-      const phi = Math.acos(rand() * 2 - 1);
-      const spd = 8 + rand() * 11;
+      const theta = isRing ? (i / count) * Math.PI * 2 : rand() * Math.PI * 2;
+      const phi = isRing ? Math.PI / 2 + (rand() - 0.5) * 0.18 : Math.acos(rand() * 2 - 1);
+      const spd = (isRing ? 13 : 8) + rand() * 9;
       pos[i * 3] = x;
       pos[i * 3 + 1] = y + 26;
       pos[i * 3 + 2] = z;
@@ -258,8 +280,8 @@ export function createActivities(scene) {
     const geo = new THREE.BufferGeometry();
     geo.setAttribute("position", new THREE.BufferAttribute(pos, 3));
     const mat = new THREE.PointsMaterial({
-      color: fwColors[Math.floor(rand() * fwColors.length)],
-      size: 1.9,
+      color: chosenCol,
+      size: 2.1,
       map: softTex,
       transparent: true,
       opacity: 1.0,
@@ -268,7 +290,11 @@ export function createActivities(scene) {
     });
     const pts = new THREE.Points(geo, mat);
     scene.add(pts);
-    fireworks.push({ pts, vel, life: 1.9 });
+    fireworks.push({ pts, vel, life: 2.0 });
+    // Brief dramatic colored sky flash on water & buildings!
+    fwFlashLight.color.setHex(chosenCol);
+    fwFlashLight.position.set(x, y + 28, z);
+    fwFlashLife = 1.0;
   }
 
   return {
@@ -326,6 +352,21 @@ export function createActivities(scene) {
           scene.remove(l.mesh);
           lanterns.splice(i, 1);
         }
+      }
+
+      // Animate glowing floating lagoon water diyas (Stage 61!)
+      for (const dg of diyas) {
+        const d = dg.userData;
+        dg.position.y = WATER_LEVEL + 0.12 + Math.sin(time * 2.0 + d.off) * 0.08;
+        dg.position.x = d.bx + Math.sin(time * 0.5 + d.off) * 0.4;
+      }
+
+      // Fade firework sky flash light
+      if (fwFlashLife > 0) {
+        fwFlashLife = Math.max(0, fwFlashLife - dt * 1.8);
+        fwFlashLight.intensity = fwFlashLife * 14.0;
+      } else {
+        fwFlashLight.intensity = 0;
       }
 
       // Update fireworks explosions

@@ -745,6 +745,19 @@ export function populateWorld(scene) {
     emberGeo,
     new THREE.PointsMaterial({ color: 0xffb347, size: 0.3, map: softSpriteTex, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false })
   ));
+  // Stage 16: Soft rising campfire smoke wisps (normal blending!)
+  const smokeCount = 26;
+  const smokePos = new Float32Array(smokeCount * 3);
+  const smokeSeeds = [];
+  for (let i = 0; i < smokeCount; i++) {
+    smokeSeeds.push({ sp: 0.9 + rand() * 0.8, off: rand() * 6.0, drift: (rand() - 0.5) * 1.4 });
+  }
+  const smokeGeo = new THREE.BufferGeometry();
+  smokeGeo.setAttribute("position", new THREE.BufferAttribute(smokePos, 3));
+  campGroup.add(new THREE.Points(
+    smokeGeo,
+    new THREE.PointsMaterial({ color: 0xd8dce2, size: 3.4, map: softSpriteTex, transparent: true, opacity: 0.24, depthWrite: false })
+  ));
   scene.add(campGroup);
 
   // --- 10. ANIMATED WATERFALL & MIST PLUME ---
@@ -792,7 +805,7 @@ export function populateWorld(scene) {
     new THREE.PointsMaterial({ color: 0xe6f6ff, size: 7.5, map: softSpriteTex, transparent: true, opacity: 0.42, depthWrite: false })
   ));
 
-  // --- 11B. HARBOR FISHING VILLAGE (6 Cottages + Stone Well + Glowing Windows!) ---
+  // --- 11B. HARBOR FISHING VILLAGE (6 Cottages + Stone Well + Glowing Windows + Fences + Hay + Fairy String Lights!) ---
   const villageGroup = new THREE.Group();
   const wallMat = new THREE.MeshStandardMaterial({ map: stonePBR.map, normalMap: stonePBR.normalMap, color: 0xefe6d5, roughness: 0.88 });
   const roofMat = new THREE.MeshStandardMaterial({ color: 0x9b3b2e, roughness: 0.78 });
@@ -814,12 +827,17 @@ export function populateWorld(scene) {
     roof.rotation.y = Math.PI / 4; roof.position.y = 7.0; roof.castShadow = true;
     const door = new THREE.Mesh(new THREE.BoxGeometry(1.5, 2.7, 0.25), woodMat);
     door.position.set(0, 1.35, 3.42);
+    // Stage 17: Door frame, brass handle & front stone step
+    const doorStep = new THREE.Mesh(new THREE.BoxGeometry(2.1, 0.3, 0.85), stoneMat);
+    doorStep.position.set(0, 0.15, 3.85);
+    const knob = new THREE.Mesh(new THREE.SphereGeometry(0.11, 6, 6), new THREE.MeshStandardMaterial({ color: 0xf4c553, metalness: 0.9, roughness: 0.2 }));
+    knob.position.set(0.48, 1.3, 3.58);
     const winL = new THREE.Mesh(new THREE.BoxGeometry(1.4, 1.3, 0.2), winGlowMat);
     winL.position.set(-2.3, 2.9, 3.42);
     const winR = winL.clone(); winR.position.x = 2.3;
     const chim = new THREE.Mesh(new THREE.BoxGeometry(1.0, 2.4, 1.0), stoneMat);
     chim.position.set(2.4, 6.6, -1.2);
-    house.add(body, roof, door, winL, winR, chim);
+    house.add(body, roof, door, doorStep, knob, winL, winR, chim);
     villageGroup.add(house);
     colliders.push({ x: cx, z: cz, r: 4.8 });
   });
@@ -829,7 +847,95 @@ export function populateWorld(scene) {
   well.position.set(VILLAGE_POS.x, wellY + 0.7, VILLAGE_POS.z);
   villageGroup.add(well);
   colliders.push({ x: VILLAGE_POS.x, z: VILLAGE_POS.z, r: 2.3 });
+  // Stage 60 & 61: Hay bales & warm fairy-light bulbs in village courtyard
+  const hayMat = new THREE.MeshStandardMaterial({ color: 0xd9b355, roughness: 0.95 });
+  for (let i = 0; i < 4; i++) {
+    const bale = new THREE.Mesh(new THREE.CylinderGeometry(0.95, 0.95, 1.5, 10), hayMat);
+    bale.rotation.z = Math.PI / 2;
+    const hx = VILLAGE_POS.x + 8 + i * 2.1, hz = VILLAGE_POS.z + 6;
+    bale.position.set(hx, getTerrainHeight(hx, hz) + 0.8, hz);
+    bale.castShadow = true;
+    villageGroup.add(bale);
+  }
+  const fairyBulbs = [];
+  for (let i = 0; i < 10; i++) {
+    const t = i / 9;
+    const fx = VILLAGE_POS.x - 16 + t * 32;
+    const fz = VILLAGE_POS.z - 12 + Math.sin(t * Math.PI) * 5;
+    const fy = getTerrainHeight(fx, fz) + 5.8 - Math.sin(t * Math.PI) * 1.1;
+    const bulb = new THREE.Mesh(new THREE.SphereGeometry(0.26, 8, 8), lanternMat);
+    bulb.position.set(fx, fy, fz);
+    villageGroup.add(bulb);
+    fairyBulbs.push({ mesh: bulb, baseY: fy, off: i * 0.6 });
+  }
   scene.add(villageGroup);
+
+  // --- 11E. STAGE 62 & SMALL DETAILS: STEPPING-STONE PATH, WOODEN RIVER BRIDGE, SIGNPOST, DRIFTWOOD & SEASHELLS ---
+  const detailsGroup = new THREE.Group();
+  // Winding stepping-stone trail from Sunlit Cove toward Temple Arch
+  for (let i = 0; i < 24; i++) {
+    const t = i / 23;
+    const sx = THREE.MathUtils.lerp(0, TEMPLE_POS.x + 4, t) + Math.sin(t * 7.0) * 6;
+    const sz = THREE.MathUtils.lerp(160, TEMPLE_POS.z + 15, t);
+    const sy = getTerrainHeight(sx, sz);
+    if (sy < 0.8) continue;
+    const stone = new THREE.Mesh(new THREE.CylinderGeometry(1.15, 1.35, 0.2, 7), ruinMat);
+    stone.position.set(sx, sy + 0.04, sz);
+    stone.rotation.y = rand() * Math.PI;
+    stone.receiveShadow = true;
+    detailsGroup.add(stone);
+  }
+  // Wooden footbridge crossing the flowing river
+  const brX = 7, brZ = 52;
+  const brY = Math.max(4.6, getTerrainHeight(brX, brZ) + 1.2);
+  const bridge = new THREE.Group();
+  bridge.position.set(brX, brY, brZ);
+  bridge.rotation.y = 0.2;
+  for (let i = -8; i <= 8; i++) {
+    const plank = new THREE.Mesh(new THREE.BoxGeometry(1.3, 0.25, 4.4), woodMat);
+    plank.position.set(i * 1.35, Math.cos(i * 0.14) * 0.55, 0);
+    plank.castShadow = true; plank.receiveShadow = true;
+    bridge.add(plank);
+  }
+  [-2.0, 2.0].forEach((rz) => {
+    const rail = new THREE.Mesh(new THREE.BoxGeometry(22.5, 0.18, 0.18), woodMat);
+    rail.position.set(0, 1.35, rz);
+    bridge.add(rail);
+  });
+  detailsGroup.add(bridge);
+
+  // Carved wooden signpost near Sunlit Cove fork
+  const sgX = 8, sgZ = 152;
+  const sgY = getTerrainHeight(sgX, sgZ);
+  const signPost = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.18, 3.6, 6), woodMat);
+  signPost.position.set(sgX, sgY + 1.8, sgZ);
+  const board1 = new THREE.Mesh(new THREE.BoxGeometry(2.4, 0.45, 0.12), woodMat);
+  board1.position.set(sgX - 0.5, sgY + 3.0, sgZ); board1.rotation.y = 0.4;
+  const board2 = new THREE.Mesh(new THREE.BoxGeometry(2.4, 0.45, 0.12), woodMat);
+  board2.position.set(sgX + 0.5, sgY + 2.4, sgZ); board2.rotation.y = -0.35;
+  detailsGroup.add(signPost, board1, board2);
+
+  // Coastal weathered driftwood logs & tiny pearly seashells along beach
+  const shellMat = new THREE.MeshStandardMaterial({ color: 0xf7e7dc, roughness: 0.35, metalness: 0.08 });
+  for (let i = 0; i < 18; i++) {
+    const lx = (rand() - 0.5) * 260;
+    const lz = 130 + (rand() - 0.5) * 160;
+    const ly = getTerrainHeight(lx, lz);
+    if (ly < 0.3 || ly > 2.2) continue;
+    if (i < 7) {
+      const log = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.28, 3.2 + rand() * 2.2, 6), woodMat);
+      log.position.set(lx, ly + 0.15, lz);
+      log.rotation.set(Math.PI / 2, rand() * Math.PI, 0.1);
+      log.castShadow = true;
+      detailsGroup.add(log);
+    } else {
+      const shell = new THREE.Mesh(new THREE.SphereGeometry(0.2, 7, 5), shellMat);
+      shell.scale.set(1.2, 0.45, 0.9);
+      shell.position.set(lx, ly + 0.08, lz);
+      detailsGroup.add(shell);
+    }
+  }
+  scene.add(detailsGroup);
 
   // --- 11C. GIANT MEADOW WINDMILL (Rotating Wooden Canvas Sails!) ---
   const wmGroup = new THREE.Group();
@@ -1041,6 +1147,22 @@ export function populateWorld(scene) {
         ep[i * 3 + 2] = Math.sin(s.a + time * 1.4) * (s.r + t * 0.8);
       }
       emberGeo.attributes.position.needsUpdate = true;
+
+      // Update rising campfire smoke wisps (Stage 16!)
+      const smP = smokeGeo.attributes.position.array;
+      for (let i = 0; i < smokeCount; i++) {
+        const s = smokeSeeds[i];
+        const t = ((time * s.sp + s.off) % 5.5) / 5.5;
+        smP[i * 3] = Math.sin(time * 0.8 + s.off) * (0.4 + t * 1.4) + s.drift * t;
+        smP[i * 3 + 1] = 1.6 + t * 8.2;
+        smP[i * 3 + 2] = Math.cos(time * 0.6 + s.off) * (0.4 + t * 1.4);
+      }
+      smokeGeo.attributes.position.needsUpdate = true;
+
+      // Gentle fairy-light sway in Harbor Village (Stage 43!)
+      for (const fb of fairyBulbs) {
+        fb.mesh.position.y = fb.baseY + Math.sin(time * 1.6 + fb.off) * 0.14;
+      }
 
       const mp = mistGeo.attributes.position.array;
       for (let i = 0; i < mistCount; i++) {

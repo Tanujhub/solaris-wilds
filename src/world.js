@@ -476,7 +476,7 @@ export function createTerrain(scene) {
     }
   }
 
-  const terrainUniforms = { uRain: { value: 0.0 } };
+  const terrainUniforms = { uRain: { value: 0.0 }, uTime: { value: 0.0 } };
 
   const mat = new THREE.MeshStandardMaterial({
     vertexColors: true,
@@ -490,6 +490,7 @@ export function createTerrain(scene) {
   // Inject shoreline wetness, rain gloss & valley height fog into PBR terrain shader
   mat.onBeforeCompile = (shader) => {
     shader.uniforms.uRain = terrainUniforms.uRain;
+    shader.uniforms.uTime = terrainUniforms.uTime;
     shader.vertexShader = shader.vertexShader
       .replace("#include <common>", "#include <common>\nvarying vec3 vTerrainWorldPos;\nvarying vec3 vTerrainWorldNorm;")
       .replace(
@@ -499,7 +500,7 @@ export function createTerrain(scene) {
     shader.fragmentShader = shader.fragmentShader
       .replace(
         "#include <common>",
-        "#include <common>\nuniform float uRain;\nvarying vec3 vTerrainWorldPos;\nvarying vec3 vTerrainWorldNorm;"
+        "#include <common>\nuniform float uRain;\nuniform float uTime;\nvarying vec3 vTerrainWorldPos;\nvarying vec3 vTerrainWorldNorm;"
       )
       .replace(
         "#include <color_fragment>",
@@ -512,6 +513,11 @@ export function createTerrain(scene) {
          float cliffMask = 1.0 - smoothstep(0.45, 0.78, vTerrainWorldNorm.y);
          float strata = 0.9 + 0.1 * sin(vTerrainWorldPos.y * 1.9 + sin(vTerrainWorldPos.x * 0.12) * 1.5);
          diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * strata, cliffMask);
+         // Stage 19: Drifting soft cloud shadows moving across the sunlit hills!
+         float cs1 = sin(vTerrainWorldPos.x * 0.011 + uTime * 0.09);
+         float cs2 = cos(vTerrainWorldPos.z * 0.013 - uTime * 0.07);
+         float cloudShade = smoothstep(0.25, 0.85, cs1 * cs2 * 0.5 + 0.5);
+         diffuseColor.rgb *= mix(1.0, 0.82, cloudShade * (1.0 - uRain * 0.6));
         `
       )
       .replace(

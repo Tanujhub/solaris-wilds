@@ -1239,6 +1239,7 @@ function animate() {
 
   water.material.uniforms.uTime.value = elapsed;
   river.material.uniforms.uTime.value = elapsed;
+  if (terrain.uniforms && terrain.uniforms.uTime) terrain.uniforms.uTime.value = elapsed;
   if (env.updateSky) env.updateSky(elapsed);
   if (autoCycle) {
     cycleAngle += dt * 0.085;
