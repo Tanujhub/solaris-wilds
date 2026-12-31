@@ -498,6 +498,7 @@ function renderMapOverlay(ctx, baseImg, sz, showLabels) {
 
 // --- Game State & Quest Logic ---
 let gameStarted = false;
+let cameraMode = "tpp"; // "tpp" | "close" | "fpp"
 let firstPerson = false;
 let mapOpen = false;
 let collectedCount = 0;
@@ -947,9 +948,20 @@ cycleBtn.addEventListener("click", () => {
 });
 qualityBtn.addEventListener("click", cycleQuality);
 camBtn.addEventListener("click", () => {
-  firstPerson = !firstPerson;
+  if (cameraMode === "tpp") cameraMode = "close";
+  else if (cameraMode === "close") cameraMode = "fpp";
+  else cameraMode = "tpp";
+  firstPerson = cameraMode === "fpp";
   player.visible = !firstPerson;
-  camBtn.textContent = firstPerson ? "1st Person" : "3rd Person";
+  camBtn.textContent = cameraMode === "fpp" ? "📷 FPP" : cameraMode === "close" ? "📷 Close" : "📷 TPP";
+  showToast(
+    cameraMode === "fpp"
+      ? "📷 First-Person View (FPP) — Close-Up!"
+      : cameraMode === "close"
+        ? "📷 Close-Up Cinematic View"
+        : "📷 3rd-Person Exploration View (TPP)",
+    1.8
+  );
 });
 audioBtn.addEventListener("click", () => {
   sound.init();
@@ -1527,29 +1539,43 @@ function animate() {
   sound.playFootstep(dt, moving && !inWaterNow, sprinting, grounded, terrainY < 2.2);
   sound.updateSpatial(dt, player.position, isRaining);
 
-  // Camera follow + head bob + landing shake
+  // Dynamic Sprint FOV feel (Master Guide Stage 11!)
+  const targetFov = sprinting && !ridingMode ? 68 : (cameraMode === "close" ? 56 : 62);
+  if (Math.abs(camera.fov - targetFov) > 0.1) {
+    camera.fov = THREE.MathUtils.lerp(camera.fov, targetFov, Math.min(1, dt * 6));
+    camera.updateProjectionMatrix();
+  }
+
+  // Camera follow (TPP / Close-Up Over-Shoulder / FPP First-Person!) + head bob + landing shake
   const shakeX = (Math.random() - 0.5) * camShake;
   const shakeY = (Math.random() - 0.5) * camShake;
-  if (firstPerson) {
-    const bob = moving && grounded && !inDeepWater ? Math.sin(elapsed * (sprinting ? 14 : 9.5)) * 0.1 : 0;
-    camera.position.set(player.position.x + shakeX, player.position.y + 2.05 + bob + shakeY, player.position.z);
+  if (cameraMode === "fpp") {
+    const bob = moving && grounded && !inDeepWater && !ridingMode ? Math.sin(elapsed * (sprinting ? 14 : 9.5)) * 0.08 : 0;
+    camera.position.set(player.position.x + shakeX, player.position.y + 1.84 + bob + shakeY, player.position.z);
     camera.lookAt(
       camera.position.x - Math.sin(camYaw) * Math.cos(camPitch),
       camera.position.y - Math.sin(camPitch),
       camera.position.z - Math.cos(camYaw) * Math.cos(camPitch)
     );
   } else {
-    const camDist = 11.5;
+    const isClose = cameraMode === "close";
+    const camDist = isClose ? 4.3 : 10.5;
+    const camHeight = isClose ? 2.15 : 3.6;
+    const sideOff = isClose ? 0.55 : 0.0;
     const desired = new THREE.Vector3(
-      player.position.x + Math.sin(camYaw) * Math.cos(camPitch) * camDist,
-      player.position.y + 3.8 + Math.sin(camPitch) * camDist,
-      player.position.z + Math.cos(camYaw) * Math.cos(camPitch) * camDist
+      player.position.x + Math.sin(camYaw) * Math.cos(camPitch) * camDist + Math.cos(camYaw) * sideOff,
+      player.position.y + camHeight + Math.sin(camPitch) * camDist,
+      player.position.z + Math.cos(camYaw) * Math.cos(camPitch) * camDist - Math.sin(camYaw) * sideOff
     );
-    const minCamY = getTerrainHeight(desired.x, desired.z) + 1.4;
+    const minCamY = getWalkHeight(desired.x, desired.z) + 0.9;
     if (desired.y < minCamY) desired.y = minCamY;
-    camera.position.lerp(desired, 0.16);
+    camera.position.lerp(desired, isClose ? 0.22 : 0.16);
     camera.position.x += shakeX; camera.position.y += shakeY;
-    camera.lookAt(player.position.x, player.position.y + 1.85, player.position.z);
+    camera.lookAt(
+      player.position.x + Math.cos(camYaw) * (isClose ? 0.25 : 0),
+      player.position.y + (isClose ? 1.55 : 1.8),
+      player.position.z - Math.sin(camYaw) * (isClose ? 0.25 : 0)
+    );
   }
 
   // Healing Sunberry Pickups (restore Stamina & Breath!)
