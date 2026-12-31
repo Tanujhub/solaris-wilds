@@ -335,7 +335,7 @@ function createFireMesh(uTime, scale = 1.0) {
         float shape = (1.0 - smoothstep(0.0, 1.0 - vUv.y * 0.72, dx + (n - 0.5) * 0.35)) * (1.0 - pow(vUv.y, 1.6));
         vec3 col = mix(vec3(1.0, 0.22, 0.02), vec3(1.0, 0.78, 0.14), clamp(shape * 1.45, 0.0, 1.0));
         col = mix(col, vec3(1.0, 0.98, 0.78), smoothstep(0.68, 0.95, shape));
-        gl_FragColor = vec4(col, smoothstep(0.18, 0.55, shape));
+        gl_FragColor = vec4(col, smoothstep(0.18, 0.55, shape * (1.0 - pow(max(vUv.y, 0.0001), 1.6))));
       }
     `,
   });
@@ -644,6 +644,7 @@ export function populateWorld(scene) {
     reedMesh.setMatrixAt(rdIdx++, dummy.matrix);
   }
   reedMesh.count = rdIdx;
+  reedMesh.frustumCulled = false;
   scene.add(reedMesh);
 
   // Alpha-cutout woodland fern clusters around forests & boulders (rich ground cover!)
@@ -701,6 +702,7 @@ export function populateWorld(scene) {
     pebbleMesh.setMatrixAt(pbIdx++, dummy.matrix);
   }
   pebbleMesh.count = pbIdx;
+  pebbleMesh.frustumCulled = false;
   scene.add(pebbleMesh);
 
   // Fallen mossy woodland logs for grounded storytelling detail
@@ -775,7 +777,8 @@ export function populateWorld(scene) {
   const fishMat = new THREE.MeshStandardMaterial({ color: 0xff8c42, emissive: 0x5c2200, emissiveIntensity: 0.3, roughness: 0.3 });
   for (let i = 0; i < 14; i++) {
     const fm = new THREE.Mesh(fishGeo, fishMat);
-    fm.userData = { cx: 40, cz: 292, r: 8 + rand() * 14, sp: 0.4 + rand() * 0.45, off: rand() * 6.28, y: -0.45 - rand() * 0.4 };
+    // Keep Koi fish inside deep lagoon water (z >= 306) so they never swim under the sandy beach!
+    fm.userData = { cx: 44, cz: 318, r: 6 + rand() * 10, sp: 0.4 + rand() * 0.45, off: rand() * 6.28, y: -0.45 - rand() * 0.4 };
     scene.add(fm);
     fish.push(fm);
   }
@@ -887,11 +890,15 @@ export function populateWorld(scene) {
   const emberCount = 38, emberPos = new Float32Array(emberCount * 3), emberSeeds = [];
   for (let i = 0; i < emberCount; i++) emberSeeds.push({ speed: 1.4 + rand() * 1.8, off: rand() * 4, r: 0.2 + rand() * 0.65, a: rand() * Math.PI * 2 });
   const emberGeo = new THREE.BufferGeometry(); emberGeo.setAttribute("position", new THREE.BufferAttribute(emberPos, 3));
-  campGroup.add(new THREE.Points(emberGeo, new THREE.PointsMaterial({ color: 0xffb347, size: 0.3, map: softSpriteTex, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false })));
+  const emberPts = new THREE.Points(emberGeo, new THREE.PointsMaterial({ color: 0xffb347, size: 0.3, map: softSpriteTex, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false }));
+  emberPts.frustumCulled = false;
+  campGroup.add(emberPts);
   const smokeCount = 26, smokePos = new Float32Array(smokeCount * 3), smokeSeeds = [];
   for (let i = 0; i < smokeCount; i++) smokeSeeds.push({ sp: 0.9 + rand() * 0.8, off: rand() * 6, drift: (rand() - 0.5) * 1.4 });
   const smokeGeo = new THREE.BufferGeometry(); smokeGeo.setAttribute("position", new THREE.BufferAttribute(smokePos, 3));
-  campGroup.add(new THREE.Points(smokeGeo, new THREE.PointsMaterial({ color: 0xc8ccd2, size: 3.4, map: softSpriteTex, transparent: true, opacity: 0.24, depthWrite: false })));
+  const smokePts = new THREE.Points(smokeGeo, new THREE.PointsMaterial({ color: 0xc8ccd2, size: 3.4, map: softSpriteTex, transparent: true, opacity: 0.24, depthWrite: false }));
+  smokePts.frustumCulled = false;
+  campGroup.add(smokePts);
   scene.add(campGroup);
 
   // Waterfall + Mist
@@ -906,7 +913,9 @@ export function populateWorld(scene) {
   const mistCount = 68, mistPos = new Float32Array(mistCount * 3), mistSeeds = [];
   for (let i = 0; i < mistCount; i++) mistSeeds.push({ x: (rand() - 0.5) * 16, z: (rand() - 0.5) * 7, sp: 1.8 + rand() * 2.4, off: rand() * 5 });
   const mistGeo = new THREE.BufferGeometry(); mistGeo.setAttribute("position", new THREE.BufferAttribute(mistPos, 3));
-  scene.add(new THREE.Points(mistGeo, new THREE.PointsMaterial({ color: 0xe6f0f5, size: 7.5, map: softSpriteTex, transparent: true, opacity: 0.4, depthWrite: false })));
+  const mistPts = new THREE.Points(mistGeo, new THREE.PointsMaterial({ color: 0xe6f0f5, size: 7.5, map: softSpriteTex, transparent: true, opacity: 0.4, depthWrite: false }));
+  mistPts.frustumCulled = false;
+  scene.add(mistPts);
 
   // --- ENTERABLE HARBOR VILLAGE COTTAGES (Open doorways + Cozy Double Beds + Furniture!) ---
   const villageGroup = new THREE.Group();
@@ -936,26 +945,26 @@ export function populateWorld(scene) {
     house.rotation.y = sp.r;
 
     const W = 9.6, D = 8.4, H = 5.4, T = 0.38;
-    // Wooden interior floor + front stone doorstep
+    // Wooden interior floor + front stone doorstep (shifted clear of z-fighting!)
     const floor = new THREE.Mesh(new THREE.BoxGeometry(W, 0.24, D), woodMat);
     floor.position.y = 0.12; floor.receiveShadow = true;
-    const step = new THREE.Mesh(new THREE.BoxGeometry(3.2, 0.24, 1.1), stoneMat);
-    step.position.set(0, 0.12, D * 0.5 + 0.52); step.receiveShadow = true;
+    const step = new THREE.Mesh(new THREE.BoxGeometry(3.2, 0.22, 1.1), stoneMat);
+    step.position.set(0, 0.11, D * 0.5 + 0.56); step.receiveShadow = true;
     house.add(floor, step);
 
-    // 4 real walls with a WIDE 3.0m OPEN DOORWAY on the front (+Z)
+    // 4 real walls (side walls inset by T to eliminate corner z-fighting!) with WIDE 3.0m open doorway
     const backWall = new THREE.Mesh(new THREE.BoxGeometry(W, H, T), wallMat);
     backWall.position.set(0, H * 0.5, -D * 0.5 + T * 0.5); backWall.castShadow = true; backWall.receiveShadow = true;
-    const leftWall = new THREE.Mesh(new THREE.BoxGeometry(T, H, D), wallMat);
+    const leftWall = new THREE.Mesh(new THREE.BoxGeometry(T, H, D - 2 * T), wallMat);
     leftWall.position.set(-W * 0.5 + T * 0.5, H * 0.5, 0); leftWall.castShadow = true; leftWall.receiveShadow = true;
-    const rightWall = new THREE.Mesh(new THREE.BoxGeometry(T, H, D), wallMat);
+    const rightWall = new THREE.Mesh(new THREE.BoxGeometry(T, H, D - 2 * T), wallMat);
     rightWall.position.set(W * 0.5 - T * 0.5, H * 0.5, 0); rightWall.castShadow = true; rightWall.receiveShadow = true;
     const wingW = (W - 3.0) * 0.5;
     const frontL = new THREE.Mesh(new THREE.BoxGeometry(wingW, H, T), wallMat);
     frontL.position.set(-(1.5 + wingW * 0.5), H * 0.5, D * 0.5 - T * 0.5); frontL.castShadow = true; frontL.receiveShadow = true;
     const frontR = new THREE.Mesh(new THREE.BoxGeometry(wingW, H, T), wallMat);
     frontR.position.set(1.5 + wingW * 0.5, H * 0.5, D * 0.5 - T * 0.5); frontR.castShadow = true; frontR.receiveShadow = true;
-    const lintel = new THREE.Mesh(new THREE.BoxGeometry(3.2, 1.8, T), wallMat);
+    const lintel = new THREE.Mesh(new THREE.BoxGeometry(3.0, 1.8, T), wallMat);
     lintel.position.set(0, H - 0.9, D * 0.5 - T * 0.5);
     // Wooden doorframe posts + porch lantern
     const dfL = new THREE.Mesh(new THREE.BoxGeometry(0.18, 3.6, 0.5), woodMat); dfL.position.set(-1.5, 1.8, D * 0.5 - 0.1);
@@ -1029,12 +1038,12 @@ export function populateWorld(scene) {
       const pl = toW(-W * 0.5 + 0.2, lz); colliders.push({ x: pl.x, z: pl.z, r: 1.05 });
       const pr = toW(W * 0.5 - 0.2, lz); colliders.push({ x: pr.x, z: pr.z, r: 1.05 });
     });
-    // Front wall wings ONLY (wide 3.0m center door gap stays completely clear!)
-    [-3.6, 3.6].forEach((lx) => { const pf = toW(lx, D * 0.5 - 0.2); colliders.push({ x: pf.x, z: pf.z, r: 1.05 }); });
+    // Front wall wings ONLY (3.0m center door gap matches physical doorframe cleanly!)
+    [-3.15, 3.15].forEach((lx) => { const pf = toW(lx, D * 0.5 - 0.2); colliders.push({ x: pf.x, z: pf.z, r: 0.95 }); });
 
     const bedW = toW(-1.9, -1.95);
-    beds.push({ x: bedW.x, y: cy + 0.96, z: bedW.z, rotY: sp.r, houseName: sp.name });
-    interiorZones.push({ x: cx, z: cz, r: 5.1 });
+    beds.push({ x: bedW.x, y: cy + 0.96, z: bedW.z, rotY: sp.r, houseName: sp.name, cx, cz, hw: 4.5, hd: 3.9 });
+    interiorZones.push({ x: cx, z: cz, r: sp.r, hw: 4.6, hd: 4.0 });
   });
   const well = new THREE.Mesh(new THREE.CylinderGeometry(2.1, 2.3, 1.4, 10), stoneMat);
   well.position.set(VILLAGE_POS.x, getTerrainHeight(VILLAGE_POS.x, VILLAGE_POS.z) + 0.7, VILLAGE_POS.z);
@@ -1220,8 +1229,14 @@ export function populateWorld(scene) {
   const pillarBeamGeo = new THREE.CylinderGeometry(0.18, 0.6, 38, 8, 1, true);
   LANDMARKS.forEach((lm, idx) => {
     const g = new THREE.Group();
-    const rx = lm.x + (idx === LANDMARKS.length - 1 ? -12 : 0);
-    const rz = lm.z + (idx === LANDMARKS.length - 1 ? 12 : 0);
+    // Offset relics that would otherwise spawn INSIDE solid Well (2), Windmill (4), Watchtower (8), Lighthouse (last)!
+    let ox = 0, oz = 0;
+    if (idx === 2) { ox = 0; oz = 6; }
+    else if (idx === 4) { ox = 0; oz = 9; }
+    else if (idx === 8) { ox = 8; oz = 7; }
+    else if (idx === LANDMARKS.length - 1) { ox = -12; oz = 12; }
+    const rx = lm.x + ox;
+    const rz = lm.z + oz;
     const ry = Math.max(1.8, getTerrainHeight(rx, rz)) + 2.3;
     g.position.set(rx, ry, rz);
     const crystal = new THREE.Mesh(relicGeo, new THREE.MeshStandardMaterial({ color: 0xffe066, emissive: 0xffa600, emissiveIntensity: 1.9, roughness: 0.12, metalness: 0.55 }));

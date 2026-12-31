@@ -21,7 +21,7 @@ import { createFootprintTexture, createSoftParticleTexture } from "./textures.js
 import { SoundEngine } from "./audio.js";
 import { MultiplayerManager } from "./multiplayer.js";
 import { createCharacterMesh, animateCharacterDetails } from "./character.js";
-import { preloadGLBCharacters, instantiateGLBCharacter, LOOK_PRESETS } from "./glbCharacter.js";
+import { preloadGLBCharacters, instantiateGLBCharacter, LOOK_PRESETS, OUTFIT_CARDS } from "./glbCharacter.js";
 import { createBiomeWorlds } from "./biomes.js";
 import { createActivities } from "./activities.js";
 
@@ -392,7 +392,7 @@ for (let i = 0; i < MAX_FEET; i++) {
 }
 let footCursor = 0, footSide = 1, footTimer = 0;
 function stampFootprint(x, z, rotY) {
-  const y = getTerrainHeight(x, z);
+  const y = getWalkHeight(x, z);
   if (y < 0.25 || y > 32) return;
   const entry = footPool[footCursor];
   footCursor = (footCursor + 1) % MAX_FEET;
@@ -549,6 +549,7 @@ let toastTimer = 0;
 let stamina = 100;
 let oxygen = 100;
 let sprintToggle = false;
+let sprintExhausted = false;
 let swiftBootsUnlocked = false;
 let templeIgnited = false;
 let proposalTriggered = false;
@@ -620,8 +621,8 @@ function launchNewYearCelebration(fromRemote = false) {
     nyBannerText.textContent = "HAPPY NEW YEAR 2027!";
     nyBannerSub.textContent = `${playerName} & ${partnerName} · Forever Together ♥`;
     sound.playRomanticMelody();
-    setPlayerPose("toast", true);
-    if (partner.userData && partner.userData.setPose) partner.userData.setPose("cheer");
+    setPlayerPose("toast", false);
+    if (!mp.connected && partner.userData && partner.userData.setPose) partner.userData.setPose("cheer");
     showPartnerBubble(`Happy New Year 2027, ${playerName}! ♥🎉`, 6.0);
     activities.triggerConfettiShower(player.position.x, player.position.y, player.position.z);
     for (let i = 0; i < 2; i++) {
@@ -783,11 +784,12 @@ function sendChatMessage(rawText) {
 }
 
 function teleportToPartner() {
+  if (ridingMode) toggleRideVehicle();
   const sideX = Math.cos(partner.rotation.y) * 2.2;
   const sideZ = -Math.sin(partner.rotation.y) * 2.2;
   player.position.x = partner.position.x + sideX;
   player.position.z = partner.position.z + sideZ;
-  player.position.y = Math.max(WATER_LEVEL + 0.5, getTerrainHeight(player.position.x, player.position.z));
+  player.position.y = Math.max(WATER_LEVEL + 0.5, getWalkHeight(player.position.x, player.position.z));
   vy = 0;
   spawnHeartBurst(player.position.x, player.position.y, player.position.z);
   sound.playHeartChime();
@@ -842,6 +844,7 @@ const mp = new MultiplayerManager({
     });
   },
   onDisconnect() {
+    remoteGenderSynced = "";
     coopPill.classList.add("hidden");
     showToast("Partner disconnected — switched back to AI companion.", 3.0);
   },
@@ -1153,7 +1156,7 @@ function isMobilePortrait() {
   return window.innerHeight > window.innerWidth && (window.matchMedia("(pointer: coarse)").matches || window.innerWidth < 820);
 }
 function checkOrientationOverlay() {
-  const show = isMobilePortrait() && !rotateDismissed && !loader.classList.contains("active");
+  const show = isMobilePortrait() && !rotateDismissed && loader.classList.contains("hidden");
   rotateOverlay.classList.toggle("hidden", !show);
 }
 async function enterFullscreenLandscape() {
@@ -1226,6 +1229,7 @@ function refreshStyleUI() {
   styleBoyBtn.classList.toggle("active", g === "male");
   styleGirlBtn.classList.toggle("active", g === "female");
   document.querySelectorAll(".style-tab").forEach((b) => b.classList.toggle("active", b.dataset.target === styleTarget));
+  document.querySelectorAll(".outfit-card").forEach((c) => c.classList.toggle("active", c.dataset.outfitId === lk.outfitId));
   document.querySelectorAll(".hat-chip").forEach((b) => b.classList.toggle("active", b.dataset.hat === (lk.hat || "none")));
   document.querySelectorAll(".mask-chip").forEach((b) => b.classList.toggle("active", b.dataset.mask === (lk.mask || "none")));
   document.querySelectorAll(".dress-chip").forEach((b) => b.classList.toggle("active", b.dataset.dress === (lk.dressStyle || "default")));
@@ -1297,15 +1301,56 @@ styleGirlBtn.addEventListener("click", () => {
   saveLooks(); rebuildCoupleCharacters(); refreshStyleUI();
   showToast(`Switched ${styleTarget === "partner" ? partnerName : playerName} to Girl model`, 1.8);
 });
-document.querySelectorAll(".preset-chip").forEach((btn) => {
-  btn.addEventListener("click", () => {
-    const p = LOOK_PRESETS[btn.dataset.preset];
-    if (!p) return;
-    const lk = activeLookObj();
-    Object.assign(lk, p);
-    applyAndSaveCurrentLook();
-    showToast(`Applied ${btn.textContent} outfit!`, 1.6);
+// --- 3-Tab Visual Outfit Card Wardrobe (8 SVG Preview Cards + Colors + Hats & Masks!) ---
+const outfitGrid = document.getElementById("outfit-grid");
+function outfitPreviewSVG(o) {
+  if (o.icon === "gown" || o.icon === "party") {
+    return `<svg viewBox="0 0 48 56"><path d="M18 10 L30 10 L33 22 L15 22 Z" fill="${o.top}" stroke="${o.accent}" stroke-width="1.2"/><path d="M15 22 L33 22 L40 50 L8 50 Z" fill="${o.dressTint}" stroke="${o.accent}" stroke-width="1.2"/><rect x="15" y="21" width="18" height="3.2" rx="1.5" fill="${o.accent}"/><line x1="10" y1="47" x2="38" y2="47" stroke="${o.accent}" stroke-width="1.5"/></svg>`;
+  }
+  if (o.icon === "skirt" || o.icon === "dress") {
+    return `<svg viewBox="0 0 48 56"><path d="M17 10 L31 10 L36 18 L31 20 L31 27 L17 27 L17 20 L12 18 Z" fill="${o.top}"/><path d="M17 27 L31 27 L37 45 L11 45 Z" fill="${o.bottom}" stroke="${o.accent}" stroke-width="1"/><rect x="17" y="26" width="14" height="3" rx="1" fill="${o.accent}"/></svg>`;
+  }
+  if (o.icon === "cape") {
+    return `<svg viewBox="0 0 48 56"><path d="M12 12 L36 12 L41 48 L7 48 Z" fill="#7a1f32" opacity="0.88"/><path d="M17 11 L31 11 L34 28 L14 28 Z" fill="${o.top}"/><rect x="16" y="28" width="7" height="20" rx="2" fill="${o.bottom}"/><rect x="25" y="28" width="7" height="20" rx="2" fill="${o.bottom}"/><circle cx="24" cy="14" r="2.2" fill="${o.accent}"/></svg>`;
+  }
+  return `<svg viewBox="0 0 48 56"><path d="M15 10 L33 10 L40 20 L34 24 L31 18 L31 30 L17 30 L17 18 L14 24 L8 20 Z" fill="${o.top}" stroke="${o.accent}" stroke-width="1"/><rect x="16" y="30" width="7" height="19" rx="2" fill="${o.bottom}"/><rect x="25" y="30" width="7" height="19" rx="2" fill="${o.bottom}"/><rect x="15" y="49" width="8" height="4" rx="1.5" fill="${o.shoes}"/><rect x="25" y="49" width="8" height="4" rx="1.5" fill="${o.shoes}"/></svg>`;
+}
+if (outfitGrid) {
+  OUTFIT_CARDS.forEach((o) => {
+    const card = document.createElement("button");
+    card.type = "button";
+    card.className = "outfit-card";
+    card.dataset.outfitId = o.id;
+    card.innerHTML = `${outfitPreviewSVG(o)}<span class="outfit-card-name">${o.name}</span>`;
+    card.addEventListener("click", () => {
+      const lk = activeLookObj();
+      lk.top = o.top;
+      lk.bottom = o.bottom;
+      lk.hair = o.hair;
+      lk.shoes = o.shoes;
+      lk.skin = o.skin;
+      lk.dressTint = o.dressTint;
+      lk.dressStyle = o.dressStyle;
+      lk.outfitId = o.id;
+      applyAndSaveCurrentLook();
+      showToast(`Equipped: ${o.name}!`, 1.6);
+    });
+    outfitGrid.appendChild(card);
   });
+}
+document.querySelectorAll(".wsec-tab").forEach((tab) => {
+  tab.addEventListener("click", () => {
+    const sec = tab.dataset.sec;
+    document.querySelectorAll(".wsec-tab").forEach((t) => t.classList.toggle("active", t === tab));
+    ["outfits", "colors", "hats"].forEach((k) => {
+      const p = document.getElementById(`wsec-${k}`);
+      if (p) p.classList.toggle("hidden", k !== sec);
+    });
+  });
+});
+document.querySelectorAll(".outfit-card").forEach((c) => {
+  const lk = activeLookObj();
+  c.classList.toggle("active", lk.outfitId === c.dataset.outfitId);
 });
 document.querySelectorAll(".hat-chip").forEach((btn) => {
   btn.addEventListener("click", () => {
@@ -1380,15 +1425,25 @@ playBtn.addEventListener("click", () => {
 
 keepExploringBtn.addEventListener("click", () => victoryOverlay.classList.add("hidden"));
 replayBtn.addEventListener("click", () => {
-  collectedCount = 0; swiftBootsUnlocked = false; templeIgnited = false;
-  relicCountEl.textContent = "0";
+  collectedCount = 0; coinsCollected = 0; swiftBootsUnlocked = false; templeIgnited = false;
+  ridingMode = null; nearVehicle = null; nearBedRef = null; speedBoostTimer = 0;
+  proposalTriggered = false; proposalOpen = false; partnerFollowing = false; sprintExhausted = false;
+  relicCountEl.textContent = "0"; coinCountEl.textContent = "0";
   worldProps.relics.forEach((r) => { r.userData.collected = false; r.visible = true; });
-  player.position.set(spawnX, Math.max(WATER_LEVEL + 0.5, getTerrainHeight(spawnX, spawnZ)), spawnZ);
+  if (activities.resetCollectibles) activities.resetCollectibles();
+  setPlayerPose("normal", false);
+  player.position.set(spawnX, Math.max(WATER_LEVEL + 0.5, getWalkHeight(spawnX, spawnZ)), spawnZ);
   vy = 0; oxygen = 100; stamina = 100; sprintToggle = false;
   touchSprintBtn.classList.remove("active"); touchSprintBtn.textContent = "RUN";
+  rideBtn.classList.add("hidden");
   startTimeMs = performance.now();
   victoryOverlay.classList.add("hidden");
   showToast("New expedition started!");
+});
+window.addEventListener("blur", () => {
+  Object.keys(keys).forEach((k) => { keys[k] = false; });
+  camPointerId = null; joyActiveId = null; joyVec = { x: 0, y: 0 }; touchJump = false;
+  if (joyKnob) joyKnob.style.transform = "translate(0px, 0px)";
 });
 
 // --- Input Controls (Keyboard + Drag + Reliable Touch Toggle Buttons) ---
@@ -1678,9 +1733,11 @@ function animate() {
     moveR += joyVec.x;
   }
 
-  const moving = Math.hypot(moveF, moveR) > 0.08;
+  const moving = !ridingMode && Math.hypot(moveF, moveR) > 0.08;
   const wantsSprint = keys["ShiftLeft"] || keys["ShiftRight"] || sprintToggle;
-  const sprinting = wantsSprint && moving && stamina > 2;
+  if (stamina <= 0.1) sprintExhausted = true;
+  else if (stamina >= 20) sprintExhausted = false;
+  const sprinting = wantsSprint && moving && !sprintExhausted;
 
   // Stamina logic (tied to RUN button!)
   if (sprinting) {
@@ -1736,10 +1793,14 @@ function animate() {
     const db = Math.hypot(player.position.x - activities.balloon.position.x, player.position.z - activities.balloon.position.z);
     const ds = Math.hypot(player.position.x - activities.rideBoat.position.x, player.position.z - activities.rideBoat.position.z);
     const dsw = Math.hypot(player.position.x - activities.swingPos.x, player.position.z - activities.swingPos.z);
-    let closeBed = null, minBedD = 3.8;
+    let closeBed = null, minBedD = 2.65;
     for (const b of worldProps.beds) {
       const bd = Math.hypot(player.position.x - b.x, player.position.z - b.z);
-      if (bd < minBedD) { minBedD = bd; closeBed = b; }
+      const dxC = player.position.x - b.cx, dzC = player.position.z - b.cz;
+      const cosI = Math.cos(-b.rotY), sinI = Math.sin(-b.rotY);
+      const lxC = dxC * cosI + dzC * sinI, lzC = -dxC * sinI + dzC * cosI;
+      const insideHouse = Math.abs(lxC) < b.hw && Math.abs(lzC) < b.hd;
+      if (insideHouse && bd < minBedD) { minBedD = bd; closeBed = b; }
     }
     if (closeBed) {
       nearVehicle = "bed"; nearBedRef = closeBed;
@@ -1747,7 +1808,7 @@ function animate() {
     } else if (dsw < 4.5) {
       nearVehicle = "swing";
       rideBtn.textContent = "E · Swing 🎢"; rideBtn.classList.remove("hidden");
-    } else if (db < 6.5) {
+    } else if (db < 6.5 && Math.abs(player.position.y - activities.balloon.position.y) < 5.0) {
       nearVehicle = "balloon";
       rideBtn.textContent = "E · Balloon 🎈"; rideBtn.classList.remove("hidden");
     } else if (ds < 7.5) {
@@ -1766,26 +1827,26 @@ function animate() {
       activities.balloon.position.x = THREE.MathUtils.clamp(activities.balloon.position.x + moveDir.x * spd * dt, -680, 680);
       activities.balloon.position.z = THREE.MathUtils.clamp(activities.balloon.position.z + moveDir.z * spd * dt, -680, 680);
     }
-    const lift = (keys["Space"] || touchJump) ? 14 : (keys["ControlLeft"] ? -10 : 0.4);
+    const lift = (!mapOpen && !proposalOpen && (keys["Space"] || touchJump)) ? 14 : (keys["ControlLeft"] ? -10 : 0);
     const minB = getWalkHeight(activities.balloon.position.x, activities.balloon.position.z) + 0.25;
     activities.balloon.position.y = THREE.MathUtils.clamp(activities.balloon.position.y + lift * dt, minB, 140);
     player.position.set(activities.balloon.position.x - 0.55, activities.balloon.position.y + 0.7, activities.balloon.position.z);
-    partner.position.set(activities.balloon.position.x + 0.55, activities.balloon.position.y + 0.7, activities.balloon.position.z);
+    if (!mp.connected) partner.position.set(activities.balloon.position.x + 0.55, activities.balloon.position.y + 0.7, activities.balloon.position.z);
     vy = 0; grounded = true;
   } else if (ridingMode === "boat") {
     const spd = sprinting ? 32 : 22;
     if (moving) {
       const nx = THREE.MathUtils.clamp(activities.rideBoat.position.x + moveDir.x * spd * dt, -680, 680);
       const nz = THREE.MathUtils.clamp(activities.rideBoat.position.z + moveDir.z * spd * dt, -680, 680);
-      if (getTerrainHeight(nx, nz) < 0.25) {
-        activities.rideBoat.position.x = nx;
-        activities.rideBoat.position.z = nz;
-        activities.rideBoat.rotation.y = Math.atan2(moveDir.x, moveDir.z);
-      }
+      if (getTerrainHeight(nx, activities.rideBoat.position.z) < 0.25) activities.rideBoat.position.x = nx;
+      if (getTerrainHeight(activities.rideBoat.position.x, nz) < 0.25) activities.rideBoat.position.z = nz;
+      activities.rideBoat.rotation.y = Math.atan2(moveDir.x, moveDir.z);
     }
     activities.rideBoat.position.y = WATER_LEVEL + 0.35 + Math.sin(elapsed * 2.2) * 0.14;
-    player.position.set(activities.rideBoat.position.x - 0.5, activities.rideBoat.position.y + 0.65, activities.rideBoat.position.z);
-    partner.position.set(activities.rideBoat.position.x + 0.5, activities.rideBoat.position.y + 0.65, activities.rideBoat.position.z);
+    const bxO = Math.cos(activities.rideBoat.rotation.y) * 0.5;
+    const bzO = -Math.sin(activities.rideBoat.rotation.y) * 0.5;
+    player.position.set(activities.rideBoat.position.x - bxO, activities.rideBoat.position.y + 0.65, activities.rideBoat.position.z - bzO);
+    if (!mp.connected) partner.position.set(activities.rideBoat.position.x + bxO, activities.rideBoat.position.y + 0.65, activities.rideBoat.position.z + bzO);
     vy = 0; grounded = true;
   } else if (ridingMode === "swing") {
     const swAng = activities.swingPivot.rotation.x;
@@ -1859,13 +1920,16 @@ function animate() {
   if (ud.playerLight) ud.playerLight.intensity = currentLight === "night" ? 3.8 : currentLight === "golden" ? 1.2 : 0.0;
 
   if (ud.isGLB) {
-    ud.updateAnim(dt, moving, sprinting, inDeepWater, false, currentPose);
-    if (moving && (currentPose === "sit" || currentPose === "propose" || currentPose === "dance")) {
+    ud.updateAnim(dt, moving, sprinting, inDeepWater && !ridingMode, false, currentPose);
+    const autoCancelPoses = ["sit", "propose", "dance", "kiss", "waltz", "hug", "toast", "cheer"];
+    if (moving && !ridingMode && autoCancelPoses.includes(currentPose)) {
       currentPose = "normal";
       if (ud.setPose) ud.setPose("normal");
+      if (!mp.connected && partner.userData && partner.userData.setPose) partner.userData.setPose("normal");
       document.querySelectorAll(".pose-btn").forEach((b) => b.classList.toggle("active", b.dataset.pose === "normal"));
+      if (mp.connected) mp.sendEvent({ type: "pose", pose: "normal" });
     }
-    if (moving && grounded && !inWaterNow) {
+    if (moving && grounded && !inWaterNow && !ridingMode) {
       footTimer -= dt;
       if (footTimer <= 0) {
         footTimer = sprinting ? 0.25 : 0.4;
@@ -1927,7 +1991,11 @@ function animate() {
       camera.position.z - Math.cos(camYaw) * Math.cos(camPitch)
     );
   } else {
-    const inCottage = worldProps.interiorZones.some((z) => Math.hypot(player.position.x - z.x, player.position.z - z.z) < z.r);
+    const inCottage = worldProps.interiorZones.some((z) => {
+      const dxC = player.position.x - z.x, dzC = player.position.z - z.z;
+      const cosI = Math.cos(-z.r), sinI = Math.sin(-z.r);
+      return Math.abs(dxC * cosI + dzC * sinI) < z.hw && Math.abs(-dxC * sinI + dzC * cosI) < z.hd;
+    });
     const isClose = cameraMode === "close" || inCottage;
     const camDist = inCottage ? 3.25 : isClose ? 4.3 : 10.5;
     const camHeight = inCottage ? 1.85 : isClose ? 2.15 : 3.6;
@@ -1979,7 +2047,7 @@ function animate() {
       vy = 32;
       grounded = false;
       sound.playJump();
-      spawnSplash(player.position.x, player.position.y + 0.5, player.position.z);
+      triggerSplash(player.position.x, player.position.z);
       showToast("🚀 BOING! Sky Jump Boost!", 1.8);
     }
   }
@@ -2080,11 +2148,15 @@ function animate() {
       partner.position.copy(oldPos);
       scene.add(partner);
     }
-    partner.position.lerp(new THREE.Vector3(rs.x, rs.y, rs.z), Math.min(1, dt * 12));
-    let dRot = rs.ry - partner.rotation.y;
-    while (dRot > Math.PI) dRot -= Math.PI * 2;
-    while (dRot < -Math.PI) dRot += Math.PI * 2;
-    partner.rotation.y += dRot * Math.min(1, dt * 12);
+    if (Number.isFinite(rs.x) && Number.isFinite(rs.y) && Number.isFinite(rs.z)) {
+      partner.position.lerp(new THREE.Vector3(rs.x, rs.y, rs.z), Math.min(1, dt * 12));
+    }
+    if (Number.isFinite(rs.ry)) {
+      let dRot = rs.ry - partner.rotation.y;
+      while (dRot > Math.PI) dRot -= Math.PI * 2;
+      while (dRot < -Math.PI) dRot += Math.PI * 2;
+      partner.rotation.y += dRot * Math.min(1, dt * 12);
+    }
     if (partner.userData.playerLight) partner.userData.playerLight.intensity = currentLight === "night" ? 2.6 : 0.0;
     if (partner.userData.isGLB) {
       partner.userData.updateAnim(dt, Boolean(rs.mv), Boolean(rs.sp), Boolean(rs.sw), false);
@@ -2111,7 +2183,9 @@ function animate() {
     }
 
     if (ridingMode) {
-      if (pd.isGLB) pd.updateAnim(dt, false, false, false, false, "sit");
+      if (!mp.connected && pd.isGLB) {
+        pd.updateAnim(dt, false, false, false, false, (ridingMode === "bed" || ridingMode === "swing") ? "sit" : "normal");
+      }
     } else if (partnerFollowing) {
       // Natural follow with hysteresis deadband + smooth turn (ZERO orbiting/oscillation glitch!)
       const toPX = player.position.x - partner.position.x;

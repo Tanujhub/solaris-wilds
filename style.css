@@ -455,22 +455,23 @@ html, body {
 }
 .ny-banner-overlay {
   position: fixed;
-  top: 22%;
+  top: 20%;
   left: 50%;
   transform: translateX(-50%);
+  width: min(92vw, 780px);
   text-align: center;
   pointer-events: none;
   z-index: 60;
   animation: nyPop 0.5s ease-out;
 }
 .ny-banner-text {
-  font-size: clamp(28px, 6vw, 56px);
+  font-size: clamp(26px, 5.5vw, 54px);
   font-weight: 900;
   letter-spacing: 0.04em;
   background: linear-gradient(90deg, #fef08a, #ff8fab, #7dd3fc, #fef08a);
   -webkit-background-clip: text;
   -webkit-text-fill-color: transparent;
-  text-shadow: 0 6px 28px rgba(250, 204, 21, 0.55);
+  filter: drop-shadow(0 6px 22px rgba(250, 204, 21, 0.55));
 }
 .ny-banner-sub {
   margin-top: 6px;
@@ -495,14 +496,16 @@ html, body {
 .tools-drawer {
   position: absolute;
   top: 54px;
-  right: 12px;
+  right: max(12px, env(safe-area-inset-right));
   display: flex;
   flex-wrap: wrap;
   justify-content: flex-end;
   gap: 6px;
   max-width: min(360px, 82vw);
-  max-height: calc(100vh - 68px);
+  max-height: calc(100dvh - 84px);
   overflow-y: auto;
+  overscroll-behavior: contain;
+  touch-action: pan-y;
   background: var(--glass);
   border: 1px solid var(--glass-border);
   border-radius: 16px;
@@ -512,7 +515,67 @@ html, body {
   z-index: 32;
 }
 
+.wardrobe-sec-tabs {
+  display: flex;
+  gap: 4px;
+  margin-left: auto;
+}
+.wsec-tab {
+  background: rgba(255, 255, 255, 0.08);
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  color: #cbd5e1;
+  font-size: 10px;
+  font-weight: 700;
+  padding: 4px 8px;
+  border-radius: 8px;
+  cursor: pointer;
+}
+.wsec-tab.active {
+  background: rgba(250, 204, 21, 0.24);
+  border-color: rgba(250, 204, 21, 0.78);
+  color: #fef08a;
+}
+.outfit-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 6px;
+  margin-top: 4px;
+}
+.outfit-card {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 3px;
+  padding: 6px 4px;
+  border-radius: 10px;
+  background: rgba(255, 255, 255, 0.06);
+  border: 1.5px solid rgba(255, 255, 255, 0.14);
+  color: #e2e8f0;
+  cursor: pointer;
+  transition: transform 0.12s, border-color 0.12s;
+}
+.outfit-card:hover { background: rgba(255, 255, 255, 0.12); }
+.outfit-card.active {
+  border-color: #f472b6;
+  background: rgba(244, 114, 182, 0.22);
+  box-shadow: 0 0 12px rgba(244, 114, 182, 0.4);
+  transform: scale(1.03);
+}
+.outfit-card svg { width: 40px; height: 46px; display: block; }
+.outfit-card-name {
+  font-size: 9px;
+  font-weight: 700;
+  text-align: center;
+  line-height: 1.15;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 100%;
+}
+.wsec-panel { display: flex; flex-direction: column; gap: 6px; }
 .style-drawer {
+  overscroll-behavior: contain;
+  touch-action: pan-y;
   position: absolute;
   top: 52px;
   right: 12px;
@@ -841,14 +904,15 @@ html, body {
   display: flex;
   gap: 8px;
   align-items: center;
-  pointer-events: auto;
+  pointer-events: none;
 }
+.hud-top-right > *, .hud-bottom-left > #minimap-box { pointer-events: auto; }
 
-.hud-top-left { top: 14px; left: 14px; flex-wrap: wrap; max-width: 48vw; }
-.hud-top-right { top: 14px; right: 14px; flex-wrap: wrap; justify-content: flex-end; max-width: 50vw; }
+.hud-top-left { top: max(12px, env(safe-area-inset-top)); left: max(14px, env(safe-area-inset-left)); flex-wrap: wrap; max-width: calc(50vw - 18px); }
+.hud-top-right { top: max(12px, env(safe-area-inset-top)); right: max(14px, env(safe-area-inset-right)); flex-wrap: wrap; justify-content: flex-end; max-width: calc(50vw - 18px); }
 .hud-bottom-left {
-  bottom: 14px;
-  left: 14px;
+  bottom: max(14px, env(safe-area-inset-bottom));
+  left: max(14px, env(safe-area-inset-left));
   flex-direction: column;
   align-items: flex-start;
   gap: 5px;
@@ -955,6 +1019,8 @@ html, body {
   align-items: center;
   gap: 12px;
   white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
   max-width: 92vw;
   font-size: 11px;
 }
@@ -1139,70 +1205,27 @@ html, body {
 .rotate-card p { font-size: 13px; color: var(--muted); line-height: 1.5; margin-bottom: 18px; }
 .rotate-actions { display: flex; flex-direction: column; gap: 8px; }
 
-/* Compact Horizontal Layout for Landscape Phones (PUBG-style ergonomics!) */
-@media (orientation: landscape) and (max-height: 540px) {
-  .title-card {
-    padding: 14px 20px;
-    max-width: 720px;
-    max-height: 94vh;
-    overflow-y: auto;
-  }
-  .title-card h1 { font-size: 26px; margin-bottom: 4px; }
-  .title-card .badge { margin-bottom: 6px; font-size: 9px; padding: 3px 9px; }
-  .subtitle { font-size: 11px; margin-bottom: 10px; line-height: 1.4; }
-  .couple-setup { padding: 8px 10px; margin-bottom: 8px; }
-  .controls-grid { display: none; }
-  .primary-btn { padding: 10px 22px; font-size: 12px; }
-
-  .hud-top-left { top: 8px; left: 10px; gap: 6px; }
-  .hud-top-right { top: 8px; right: 10px; gap: 5px; }
-  .stat-pill { padding: 4px 10px; font-size: 11px; }
-  .light-btn, .icon-btn { padding: 4px 8px; font-size: 10px; }
-  #quest-bar { top: 40px; padding: 4px 11px; font-size: 10px; }
-
-  #minimap { width: 88px; height: 88px; }
-  .hud-bottom-left { bottom: 10px; left: 148px; }
-  .coords { display: none; }
-
-  #joystick-zone { bottom: 14px; left: 18px; width: 112px; height: 112px; }
-  #joystick-knob { width: 46px; height: 46px; }
-
-  #touch-actions {
-    bottom: 14px;
-    right: 16px;
-    flex-direction: row;
-    align-items: flex-end;
-    gap: 9px;
-  }
-  .touch-btn { width: 58px; height: 58px; font-size: 11px; }
-  .touch-btn.jump { width: 66px; height: 66px; }
-  .touch-btn.mini, .touch-btn.heart-btn { width: 46px; height: 46px; font-size: 10px; }
-
-  #bars-wrap { bottom: 12px; width: 180px; }
-  .chat-drawer, .picker-drawer { bottom: 62px; }
-  .style-drawer { top: 42px; width: min(300px, 78vw); max-height: calc(100vh - 54px); padding: 9px; gap: 6px; }
-}
-
 /* Mobile Touch Controls */
 #touch-controls {
   display: none;
   position: absolute;
   inset: 0;
   pointer-events: none;
+  touch-action: none;
 }
 
-@media (pointer: coarse), (max-width: 820px) {
+@media (pointer: coarse), (max-width: 900px) {
   #touch-controls { display: block; }
   #minimap { width: 96px; height: 96px; }
-  .hud-bottom-left { bottom: 168px; left: 12px; }
+  .hud-bottom-left { bottom: 168px; left: max(12px, env(safe-area-inset-left)); }
   #bars-wrap { bottom: 132px; width: 170px; }
   #quest-bar { top: 96px; font-size: 10px; padding: 5px 11px; gap: 8px; }
 }
 
 #joystick-zone {
   position: absolute;
-  bottom: 24px;
-  left: 24px;
+  bottom: max(24px, env(safe-area-inset-bottom));
+  left: max(24px, env(safe-area-inset-left));
   width: 126px;
   height: 126px;
   pointer-events: auto;
@@ -1233,12 +1256,13 @@ html, body {
 
 #touch-actions {
   position: absolute;
-  bottom: 28px;
-  right: 22px;
+  bottom: max(28px, env(safe-area-inset-bottom));
+  right: max(22px, env(safe-area-inset-right));
   display: flex;
   flex-direction: column;
   gap: 12px;
-  pointer-events: auto;
+  pointer-events: none;
+  touch-action: none;
 }
 
 .touch-btn {
@@ -1252,6 +1276,7 @@ html, body {
   font-weight: 800;
   letter-spacing: 0.06em;
   backdrop-filter: blur(6px);
+  pointer-events: auto;
   touch-action: none;
 }
 
@@ -1276,4 +1301,57 @@ html, body {
   background: rgba(246, 196, 83, 0.34);
   border-color: rgba(246, 196, 83, 0.75);
   color: #ffe8a3;
+}
+
+/* Modal scroll safety on short phones */
+.title-card, .victory-card, .worldmap-card, .proposal-card {
+  max-height: 92dvh;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+#chat-drawer { z-index: 33; max-height: calc(100dvh - 130px); overflow-y: auto; overscroll-behavior: contain; }
+.picker-drawer { max-height: calc(100dvh - 130px); overflow-y: auto; overscroll-behavior: contain; touch-action: pan-y; }
+
+/* Compact Horizontal Layout for Landscape Phones — MUST come AFTER base mobile rules! */
+@media (orientation: landscape) and (max-height: 540px) {
+  #touch-controls { display: block; }
+  .title-card { padding: 14px 20px; max-width: 720px; max-height: 92dvh; overflow-y: auto; }
+  .title-card h1 { font-size: 26px; margin-bottom: 4px; }
+  .title-card .badge { margin-bottom: 6px; font-size: 9px; padding: 3px 9px; }
+  .subtitle { font-size: 11px; margin-bottom: 10px; line-height: 1.4; }
+  .couple-setup { padding: 8px 10px; margin-bottom: 8px; }
+  .controls-grid { display: none; }
+  .primary-btn { padding: 10px 22px; font-size: 12px; }
+
+  .hud-top-left { top: max(8px, env(safe-area-inset-top)); left: max(10px, env(safe-area-inset-left)); gap: 5px; max-width: calc(40vw - 12px); flex-wrap: nowrap; }
+  .hud-top-right { top: max(8px, env(safe-area-inset-top)); right: max(10px, env(safe-area-inset-right)); gap: 4px; max-width: calc(60vw - 12px); flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; }
+  .stat-pill { padding: 4px 8px; font-size: 10px; white-space: nowrap; }
+  .light-btn, .icon-btn { padding: 4px 7px; font-size: 10px; white-space: nowrap; }
+  #quest-bar { top: 44px; padding: 3px 10px; font-size: 10px; }
+  #worldmap-canvas { max-height: calc(92dvh - 120px); width: auto; max-width: 100%; }
+
+  #minimap { width: 82px; height: 82px; }
+  .hud-bottom-left { bottom: max(10px, env(safe-area-inset-bottom)); left: max(136px, calc(env(safe-area-inset-left) + 126px)); }
+  .coords { display: none; }
+
+  #joystick-zone { bottom: max(12px, env(safe-area-inset-bottom)); left: max(14px, env(safe-area-inset-left)); width: 108px; height: 108px; }
+  #joystick-knob { width: 44px; height: 44px; }
+
+  #touch-actions {
+    bottom: max(12px, env(safe-area-inset-bottom));
+    right: max(14px, env(safe-area-inset-right));
+    flex-direction: row;
+    align-items: flex-end;
+    gap: 8px;
+  }
+  .touch-btn { width: 54px; height: 54px; font-size: 10px; }
+  .touch-btn.jump { width: 62px; height: 62px; }
+  .touch-btn.mini, .touch-btn.heart-btn { width: 44px; height: 44px; font-size: 10px; }
+
+  #bars-wrap { bottom: max(10px, env(safe-area-inset-bottom)); width: 165px; }
+  .chat-drawer, .picker-drawer { bottom: 92px; max-width: min(500px, calc(100vw - 24px)); }
+  .tools-drawer { top: 44px; right: max(10px, env(safe-area-inset-right)); max-width: min(320px, 64vw); max-height: calc(100dvh - 120px); padding: 8px; }
+  .style-drawer { top: 44px; right: max(10px, env(safe-area-inset-right)); width: min(340px, 78vw); max-height: calc(100dvh - 120px); padding: 9px; gap: 6px; }
+  .ny-banner-overlay { top: 14%; }
+  .ny-banner-text { font-size: clamp(22px, 4.8vw, 38px); }
 }

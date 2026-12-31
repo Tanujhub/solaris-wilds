@@ -116,6 +116,7 @@ export function createBiomeWorlds(scene) {
   const flGeo = new THREE.IcosahedronGeometry(0.42, 0);
   const flPalette = [0xff6b9d, 0xffd166, 0xffffff, 0xc77dff, 0xff8fab, 0x90e0ef];
   const flMesh = new THREE.InstancedMesh(flGeo, new THREE.MeshStandardMaterial({ roughness: 0.55 }), 220);
+  flMesh.frustumCulled = false;
   const dummy = new THREE.Object3D();
   let fIdx = 0;
   for (let i = 0; i < 220; i++) {
@@ -335,7 +336,9 @@ export function createBiomeWorlds(scene) {
       } else {
         pMat.opacity = 0.0;
       }
-      if (renderer) renderer.toneMappingExposure = activeBiome === "aurora" ? 1.16 : 1.06;
+      if (renderer) renderer.toneMappingExposure = activeBiome === "aurora" ? 1.14 : 1.0;
+      if (env.cloudMat && env.cloudMat.color) env.cloudMat.color.setHex(activeBiome === "aurora" ? 0x6c88a8 : 0xf4f6f8);
+      if (env.hemiLight && env.hemiLight.color) env.hemiLight.color.setHex(b.skyHorizon);
       return b;
     },
     update(time, dt, playerPos) {

@@ -52,6 +52,17 @@ export function preloadGLBCharacters(onProgress) {
   return loadPromise;
 }
 
+export const OUTFIT_CARDS = [
+  { id: "street",   name: "Street Hoodie", icon: "hoodie",  dressStyle: "default", top: "#3b4252", bottom: "#20242c", hair: "#2b1e16", shoes: "#f1f5f9", skin: "#ffffff", dressTint: "#d8e0eb", accent: "#e2e8f0" },
+  { id: "romance",  name: "Romantic Date", icon: "dress",   dressStyle: "skirt",   top: "#e05678", bottom: "#3f2e3e", hair: "#3d261c", shoes: "#f8edf2", skin: "#f8e3d6", dressTint: "#ffccd9", accent: "#ffd166" },
+  { id: "gala",     name: "Royal Gala",    icon: "gown",    dressStyle: "gown",    top: "#1e3a8a", bottom: "#172554", hair: "#211c1a", shoes: "#e5e9f0", skin: "#f5decb", dressTint: "#bdd4ff", accent: "#f4c553" },
+  { id: "newyear",  name: "2027 Gold",     icon: "party",   dressStyle: "gown",    top: "#1f2430", bottom: "#141820", hair: "#1a1410", shoes: "#f6d87b", skin: "#f5dfd0", dressTint: "#ffe7a3", accent: "#ffd166" },
+  { id: "sakura",   name: "Sakura Dream",  icon: "skirt",   dressStyle: "skirt",   top: "#f284a4", bottom: "#5e4352", hair: "#3b222a", shoes: "#fff0f3", skin: "#fae5dc", dressTint: "#ffd6e3", accent: "#ffffff" },
+  { id: "beach",    name: "Summer Beach",  icon: "shirt",   dressStyle: "default", top: "#2a9d8f", bottom: "#d9c39b", hair: "#5a3d2b", shoes: "#f8f4ec", skin: "#f2d2b6", dressTint: "#c4f1eb", accent: "#f4a261" },
+  { id: "explorer", name: "Forest Ranger", icon: "cape",    dressStyle: "cape",    top: "#4a6b48", bottom: "#4d3e31", hair: "#3a281d", shoes: "#3b2a20", skin: "#f0d5be", dressTint: "#c8dcc4", accent: "#d4a056" },
+  { id: "stealth",  name: "Midnight Noir", icon: "jacket",  dressStyle: "cape",    top: "#22252c", bottom: "#14161a", hair: "#141418", shoes: "#d4d4d8", skin: "#f5dfd0", dressTint: "#aeb6c4", accent: "#ff6b9d" },
+];
+
 export const LOOK_PRESETS = {
   casual:   { top: "#ffffff", bottom: "#ffffff", hair: "#ffffff", shoes: "#ffffff", skin: "#ffffff", dressTint: "#ffffff" },
   romance:  { top: "#e05678", bottom: "#3f2e3e", hair: "#3d261c", shoes: "#f3e8ee", skin: "#f8e3d6", dressTint: "#ffccd9" },
@@ -151,16 +162,16 @@ export function instantiateGLBCharacter(gender = "male", isPartner = false, init
       roughness: 0.08,
     })
   );
-  proposalRing.position.set(0, 1.32, 0.68);
+  proposalRing.position.set(0, 0.92, 0.62);
   proposalRing.visible = false;
-  wrapper.add(proposalRing);
+  model.add(proposalRing);
 
-  // Softly curl all finger joints inward so hands NEVER look like stiff flat paddles!
+  // Softly curl all finger joints INTO the palm (local +X bends +Y fingers toward +Z palm!)
   const fingerCurl = (side, finger, seg, amount) => {
     const fb = findBone(model, `${side}Hand${finger}${seg}`);
     if (!fb) return;
     const qCurl = new THREE.Quaternion().setFromAxisAngle(
-      new THREE.Vector3(0, 0, side === "Left" ? -1 : 1),
+      new THREE.Vector3(1, 0, 0),
       amount
     );
     fb.quaternion.multiply(qCurl);
@@ -185,16 +196,27 @@ export function instantiateGLBCharacter(gender = "male", isPartner = false, init
     "LeftUpLeg", "LeftLeg", "RightUpLeg", "RightLeg",
   ];
   const bones = {};
-  const restLocalQ = {};
   const restRelModelQ = {};
+  const allRestTransforms = [];
   const wrapperInvInit = new THREE.Quaternion();
   wrapper.getWorldQuaternion(wrapperInvInit).invert();
+
+  // Snapshot ALL bones (pos, quat, scale) so exiting SambaDance restores girl.glb completely!
+  model.traverse((obj) => {
+    if (obj.isBone) {
+      allRestTransforms.push({
+        bone: obj,
+        pos: obj.position.clone(),
+        quat: obj.quaternion.clone(),
+        scale: obj.scale.clone(),
+      });
+    }
+  });
 
   boneNames.forEach((n) => {
     const b = findBone(model, n);
     if (!b || !b.parent) return;
     bones[n] = b;
-    restLocalQ[n] = b.quaternion.clone();
     const wq = new THREE.Quaternion();
     b.getWorldQuaternion(wq);
     restRelModelQ[n] = wrapperInvInit.clone().multiply(wq);
@@ -237,19 +259,21 @@ export function instantiateGLBCharacter(gender = "male", isPartner = false, init
   }
 
   function resetAllRest() {
-    boneNames.forEach((n) => {
-      if (bones[n] && restLocalQ[n]) bones[n].quaternion.copy(restLocalQ[n]);
-    });
+    for (const r of allRestTransforms) {
+      r.bone.position.copy(r.pos);
+      r.bone.quaternion.copy(r.quat);
+      r.bone.scale.copy(r.scale);
+    }
     wrapper.updateMatrixWorld(true);
   }
 
-  // Relaxed, natural human arm drop angles (slightly soft outward ~10°, NOT stiff rods!)
-  //   boy.glb REST LeftArm = (0.50, -0.86) -> dropZ -0.44 brings arm softly beside hip
-  //   girl.glb REST LeftArm = (1.00, -0.02) -> dropZ -1.46 brings arm softly beside hip
+  // Exact vertical-down baseline offsets for BOTH A-pose (boy.glb) and T-pose (girl.glb)
+  //   boy.glb REST LeftArm = (0.50, -0.86) -> -0.52 points arm straight down
+  //   girl.glb REST LeftArm = (1.00, -0.02) -> -1.55 points arm straight down
+  const lDown = isFemale ? -1.55 : -0.52;
+  const rDown = -lDown;
   const leftDropZ = isFemale ? -1.46 : -0.44;
   const rightDropZ = isFemale ? 1.46 : 0.44;
-
-  // Slightly softer forearm drop angle curves elbow gently inward toward body
   const leftForeDropZ = isFemale ? -1.42 : -0.34;
   const rightForeDropZ = isFemale ? 1.42 : 0.34;
 
@@ -279,13 +303,14 @@ export function instantiateGLBCharacter(gender = "male", isPartner = false, init
     const hipsBone = bones.Hips;
     const spineBone = bones.Spine1 || bones.Spine;
     // Helper: create a wrapper group anchored to bone whose local axes match upright character meters!
+    const safeInv = (v) => (Number.isFinite(v) && Math.abs(v) > 1e-4 ? 1 / Math.abs(v) : 1);
     const makeAnchor = (bone) => {
       const ws = new THREE.Vector3();
       bone.getWorldScale(ws);
       const bwq = new THREE.Quaternion();
       bone.getWorldQuaternion(bwq);
       const anchor = new THREE.Group();
-      anchor.scale.set(1 / (ws.x || 1), 1 / (ws.y || 1), 1 / (ws.z || 1));
+      anchor.scale.set(safeInv(ws.x), safeInv(ws.y), safeInv(ws.z));
       anchor.quaternion.copy(bwq.invert().multiply(wrapper.getWorldQuaternion(new THREE.Quaternion())));
       bone.add(anchor);
       return anchor;
@@ -312,7 +337,7 @@ export function instantiateGLBCharacter(gender = "male", isPartner = false, init
         fl.position.set(Math.cos(a) * 0.118, 0.01, Math.sin(a) * 0.118);
         crown.add(fl);
       }
-      crown.position.set(0, isFemale ? 0.165 : 0.185, 0.01);
+      crown.position.set(0, isFemale ? 0.245 : 0.215, isFemale ? -0.02 : 0.01);
       crown.visible = false;
       headAnchor.add(crown);
       hatGroups.flower_crown = crown;
@@ -329,11 +354,10 @@ export function instantiateGLBCharacter(gender = "male", isPartner = false, init
       );
       top.position.y = 0.05;
       const ribbonMat = new THREE.MeshStandardMaterial({ color: isFemale ? 0xc94f6e : 0x2b4560, roughness: 0.65 });
-      accentMats.push(ribbonMat);
       const ribbon = new THREE.Mesh(new THREE.CylinderGeometry(0.126, 0.128, 0.022, 16), ribbonMat);
       ribbon.position.y = 0.02;
       sunHat.add(brim, top, ribbon);
-      sunHat.position.set(0, isFemale ? 0.185 : 0.205, 0);
+      sunHat.position.set(0, isFemale ? 0.255 : 0.225, isFemale ? -0.02 : 0);
       sunHat.visible = false;
       headAnchor.add(sunHat);
       hatGroups.sun_hat = sunHat;
@@ -341,13 +365,12 @@ export function instantiateGLBCharacter(gender = "male", isPartner = false, init
       // Sporty Cap
       const cap = new THREE.Group();
       const capMat = new THREE.MeshStandardMaterial({ color: 0x283448, roughness: 0.72 });
-      accentMats.push(capMat);
       const dome = new THREE.Mesh(new THREE.SphereGeometry(0.12, 14, 10, 0, Math.PI * 2, 0, Math.PI * 0.55), capMat);
       const visor = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.012, 0.13), capMat);
       visor.position.set(0, 0.005, 0.12);
       visor.rotation.x = 0.12;
       cap.add(dome, visor);
-      cap.position.set(0, isFemale ? 0.145 : 0.165, 0.01);
+      cap.position.set(0, isFemale ? 0.235 : 0.205, isFemale ? -0.02 : 0.01);
       cap.visible = false;
       headAnchor.add(cap);
       hatGroups.cap = cap;
@@ -355,14 +378,13 @@ export function instantiateGLBCharacter(gender = "male", isPartner = false, init
       // Knit Winter Beanie with Pom-Pom
       const beanie = new THREE.Group();
       const beanieMat = new THREE.MeshStandardMaterial({ color: 0xb54454, roughness: 0.92 });
-      accentMats.push(beanieMat);
       const bDome = new THREE.Mesh(new THREE.SphereGeometry(0.124, 14, 10, 0, Math.PI * 2, 0, Math.PI * 0.58), beanieMat);
       const bCuff = new THREE.Mesh(new THREE.TorusGeometry(0.118, 0.022, 8, 18), beanieMat);
       bCuff.rotation.x = Math.PI / 2;
       const pom = new THREE.Mesh(new THREE.SphereGeometry(0.032, 8, 8), new THREE.MeshStandardMaterial({ color: 0xf4ece4, roughness: 0.95 }));
       pom.position.y = 0.135;
       beanie.add(bDome, bCuff, pom);
-      beanie.position.set(0, isFemale ? 0.145 : 0.168, 0);
+      beanie.position.set(0, isFemale ? 0.235 : 0.208, isFemale ? -0.02 : 0);
       beanie.visible = false;
       headAnchor.add(beanie);
       hatGroups.beanie = beanie;
@@ -385,7 +407,7 @@ export function instantiateGLBCharacter(gender = "male", isPartner = false, init
           rCrown.add(gem);
         }
       }
-      rCrown.position.set(0, isFemale ? 0.19 : 0.21, 0);
+      rCrown.position.set(0, isFemale ? 0.26 : 0.23, isFemale ? -0.02 : 0);
       rCrown.visible = false;
       headAnchor.add(rCrown);
       hatGroups.crown = rCrown;
@@ -398,7 +420,7 @@ export function instantiateGLBCharacter(gender = "male", isPartner = false, init
       const pPom = new THREE.Mesh(new THREE.SphereGeometry(0.028, 8, 8), goldMat);
       pPom.position.y = 0.23;
       party.add(cone, pPom);
-      party.position.set(0, isFemale ? 0.175 : 0.195, 0);
+      party.position.set(0, isFemale ? 0.255 : 0.225, isFemale ? -0.02 : 0);
       party.visible = false;
       headAnchor.add(party);
       hatGroups.party = party;
@@ -433,14 +455,12 @@ export function instantiateGLBCharacter(gender = "male", isPartner = false, init
       headAnchor.add(masq);
       maskGroups.masquerade = masq;
 
-      // Stylish Cloth Face Mask
+      // Stylish Cloth Face Mask (open-ended DoubleSide pushed clear of nose!)
       const cm = new THREE.Group();
-      const cmMat = new THREE.MeshStandardMaterial({ color: 0x252830, roughness: 0.85 });
-      accentMats.push(cmMat);
-      const cmMesh = new THREE.Mesh(new THREE.CylinderGeometry(0.096, 0.088, 0.072, 12, 1, false, -0.95, 1.9), cmMat);
-      cmMesh.rotation.y = 0;
+      const cmMat = new THREE.MeshStandardMaterial({ color: 0x252830, roughness: 0.85, side: THREE.DoubleSide });
+      const cmMesh = new THREE.Mesh(new THREE.CylinderGeometry(0.098, 0.09, 0.074, 12, 1, true, -0.95, 1.9), cmMat);
       cm.add(cmMesh);
-      cm.position.set(0, isFemale ? 0.025 : 0.032, isFemale ? 0.042 : 0.046);
+      cm.position.set(0, isFemale ? 0.03 : 0.038, isFemale ? 0.064 : 0.072);
       cm.visible = false;
       headAnchor.add(cm);
       maskGroups.cloth_mask = cm;
@@ -463,22 +483,33 @@ export function instantiateGLBCharacter(gender = "male", isPartner = false, init
       maskGroups.scarf = scarf;
     }
 
-    // --- 3D ATTACHABLE DRESS / SKIRT / CAPE SILHOUETTES (works on BOTH Boy & Girl!) ---
+    // --- TAILORED LAYERED 3D DRESS / SKIRT / CAPE SILHOUETTES (with waist sash & gold trim!) ---
+    const goldTrimMat = new THREE.MeshStandardMaterial({ color: 0xf4c553, metalness: 0.86, roughness: 0.22 });
     if (hipsBone) {
       const hipsAnchor = makeAnchor(hipsBone);
-      const skirtMat = new THREE.MeshStandardMaterial({ color: isFemale ? 0xe05678 : 0x3b6fd8, roughness: 0.8, side: THREE.DoubleSide });
+      const skirtMat = new THREE.MeshStandardMaterial({ color: isFemale ? 0xe05678 : 0x3b6fd8, roughness: 0.72, side: THREE.DoubleSide });
       dressMats.push(skirtMat);
 
-      const gown = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.42, 0.92, 18, 1, true), skirtMat);
-      gown.position.set(0, -0.46, 0);
-      gown.castShadow = true;
+      // Pleated Evening Gown with Gold Waist Belt & Hem Trim
+      const gown = new THREE.Group();
+      const gBody = new THREE.Mesh(new THREE.CylinderGeometry(0.185, 0.44, 0.88, 20, 1, true), skirtMat);
+      gBody.position.y = -0.44; gBody.castShadow = true;
+      const gBelt = new THREE.Mesh(new THREE.TorusGeometry(0.188, 0.022, 8, 20), goldTrimMat);
+      gBelt.rotation.x = Math.PI / 2; gBelt.position.y = -0.02;
+      const gHem = new THREE.Mesh(new THREE.TorusGeometry(0.435, 0.015, 6, 24), goldTrimMat);
+      gHem.rotation.x = Math.PI / 2; gHem.position.y = -0.87;
+      gown.add(gBody, gBelt, gHem);
       gown.visible = false;
       hipsAnchor.add(gown);
       dressGroups.gown = gown;
 
-      const skirt = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.34, 0.46, 16, 1, true), skirtMat);
-      skirt.position.set(0, -0.22, 0);
-      skirt.castShadow = true;
+      // Flared Summer Skirt with Satin Sash Belt
+      const skirt = new THREE.Group();
+      const sBody = new THREE.Mesh(new THREE.CylinderGeometry(0.185, 0.35, 0.44, 18, 1, true), skirtMat);
+      sBody.position.y = -0.22; sBody.castShadow = true;
+      const sBelt = new THREE.Mesh(new THREE.TorusGeometry(0.188, 0.02, 8, 18), goldTrimMat);
+      sBelt.rotation.x = Math.PI / 2; sBelt.position.y = -0.02;
+      skirt.add(sBody, sBelt);
       skirt.visible = false;
       hipsAnchor.add(skirt);
       dressGroups.skirt = skirt;
@@ -486,12 +517,13 @@ export function instantiateGLBCharacter(gender = "male", isPartner = false, init
 
     if (spineBone) {
       const spineAnchor = makeAnchor(spineBone);
-      const capeMat = new THREE.MeshStandardMaterial({ color: 0x8f2438, roughness: 0.78, side: THREE.DoubleSide });
-      dressMats.push(capeMat);
-      const cape = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.42, 1.05, 10, 1, true, Math.PI * 0.65, Math.PI * 0.7), capeMat);
-      cape.position.set(0, -0.34, -0.06);
-      cape.rotation.x = 0.08;
-      cape.castShadow = true;
+      const capeMat = new THREE.MeshStandardMaterial({ color: 0x7a1f32, roughness: 0.78, side: THREE.DoubleSide });
+      const cape = new THREE.Group();
+      const cCloth = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.44, 1.05, 12, 1, true, Math.PI * 0.65, Math.PI * 0.7), capeMat);
+      cCloth.position.set(0, -0.34, -0.07); cCloth.rotation.x = 0.08; cCloth.castShadow = true;
+      const cClasp = new THREE.Mesh(new THREE.TorusGeometry(0.155, 0.016, 6, 16), goldTrimMat);
+      cClasp.rotation.x = Math.PI / 2; cClasp.position.set(0, 0.14, 0);
+      cape.add(cCloth, cClasp);
       cape.visible = false;
       spineAnchor.add(cape);
       dressGroups.cape = cape;
@@ -502,31 +534,31 @@ export function instantiateGLBCharacter(gender = "male", isPartner = false, init
   function applyLook(look) {
     if (!look) return;
     if (isFemale) {
-      const hex = look.dressTint || look.top || "#ffffff";
-      lookMats.dress.forEach((m) => m.color.set(hex));
+      // Keep single-material girl.glb bright & natural (gentle pastel tint only, never crush skin dark!)
+      const c = new THREE.Color(look.dressTint || "#ffffff");
+      c.lerp(new THREE.Color("#ffffff"), 0.45);
+      lookMats.dress.forEach((m) => m.color.copy(c));
     } else {
-      if (look.top) lookMats.top.forEach((m) => m.color.set(look.top));
-      if (look.bottom) lookMats.bottom.forEach((m) => m.color.set(look.bottom));
-      if (look.hair) lookMats.hair.forEach((m) => m.color.set(look.hair));
-      if (look.shoes) lookMats.shoes.forEach((m) => m.color.set(look.shoes));
-      if (look.skin) lookMats.skin.forEach((m) => m.color.set(look.skin));
+      lookMats.top.forEach((m) => m.color.set(look.top || "#ffffff"));
+      lookMats.bottom.forEach((m) => m.color.set(look.bottom || "#ffffff"));
+      lookMats.hair.forEach((m) => m.color.set(look.hair || "#ffffff"));
+      lookMats.shoes.forEach((m) => m.color.set(look.shoes || "#ffffff"));
+      lookMats.skin.forEach((m) => m.color.set(look.skin || "#ffffff"));
     }
-    const hatKey = look.hat || look.accessory || "none";
+    const hatKey = look.hat || "none";
     if (!isFemale) {
-      boyHeadwearMeshes.forEach((m) => { m.visible = hatKey !== "no_cap"; });
+      // Hide boy.glb built-in cap whenever wearing a custom hat OR cap_off!
+      boyHeadwearMeshes.forEach((m) => { m.visible = hatKey === "none"; });
     }
     Object.keys(hatGroups).forEach((k) => { hatGroups[k].visible = k === hatKey; });
 
-    const maskKey = look.mask || (["shades", "scarf"].includes(look.accessory) ? look.accessory : "none");
+    const maskKey = look.mask || "none";
     Object.keys(maskGroups).forEach((k) => { maskGroups[k].visible = k === maskKey; });
 
     const dStyle = look.dressStyle || "default";
     Object.keys(dressGroups).forEach((k) => { dressGroups[k].visible = k === dStyle; });
-    const dColor = look.dressTint || look.top || "#e05678";
-    dressMats.forEach((m) => m.color.set(dColor === "#ffffff" ? (isFemale ? "#e05678" : "#3b6fd8") : dColor));
-    if (look.hair && look.hair !== "#ffffff") {
-      accentMats.forEach((m) => m.color.set(look.hair));
-    }
+    const dColor = (look.top && look.top !== "#ffffff") ? look.top : (look.dressTint && look.dressTint !== "#ffffff" ? look.dressTint : (isFemale ? "#e05678" : "#3b6fd8"));
+    dressMats.forEach((m) => m.color.set(dColor));
   }
   if (initialLook) applyLook(initialLook);
 
@@ -561,7 +593,8 @@ export function instantiateGLBCharacter(gender = "male", isPartner = false, init
       if (effectivePose === "dance" && danceAction) {
         model.position.y = basePosY;
         model.rotation.x = 0;
-        if (!danceAction.isRunning()) { danceAction.play(); wasDancing = true; }
+        if (!wasDancing) { danceAction.reset().play(); wasDancing = true; }
+        else if (!danceAction.isRunning()) { danceAction.play(); }
         mixer.update(dt);
         return;
       } else if (wasDancing && danceAction) {
@@ -575,116 +608,118 @@ export function instantiateGLBCharacter(gender = "male", isPartner = false, init
       const s = Math.sin(animPhase);
       const c = Math.cos(animPhase);
 
-      // --- 8 CUTE & STYLISH POSES ---
+      // Clear stale twist/wrist rotations before non-normal poses
+      if (effectivePose !== "normal") {
+        setBoneCharDelta("Spine1", 0, 0, 0, true);
+        setBoneCharDelta("LeftHand", 0, 0, lDown);
+        setBoneCharDelta("RightHand", 0, 0, rDown);
+      }
+
+      // --- 12 CUTE & STYLISH POSES (normalized vertical baseline for BOTH boy & girl rigs!) ---
       if (effectivePose === "propose") {
-        model.position.y = THREE.MathUtils.lerp(model.position.y, basePosY - 0.44, Math.min(1, dt * 8));
-        model.rotation.x = THREE.MathUtils.lerp(model.rotation.x, 0.08, Math.min(1, dt * 8));
+        model.position.y = THREE.MathUtils.lerp(model.position.y, basePosY - 0.56, Math.min(1, dt * 8));
+        model.rotation.x = THREE.MathUtils.lerp(model.rotation.x, 0.06, Math.min(1, dt * 8));
         setBoneCharDelta("Spine", 0.14, 0, 0, true);
         setBoneCharDelta("Head", -0.18, 0, 0);
-        setBoneCharDelta("LeftUpLeg", -1.15, 0, 0, true); setBoneCharDelta("LeftLeg", 1.25);
-        setBoneCharDelta("RightUpLeg", 0.35, 0, 0, true); setBoneCharDelta("RightLeg", 1.2);
-        setBoneCharDelta("LeftArm", -0.25, 0, leftDropZ * 0.9, true);
-        setBoneCharDelta("LeftForeArm", -0.58, 0, leftForeDropZ * 0.85, true);
-        setBoneCharDelta("LeftHand", -0.1, 0.15, leftForeDropZ * 0.8);
-        setBoneCharDelta("RightArm", -1.28, -0.12, rightDropZ * 0.25, true);
-        setBoneCharDelta("RightForeArm", -1.48, -0.12, 0.12, true);
-        setBoneCharDelta("RightHand", -0.15, 0, 0);
+        setBoneCharDelta("LeftUpLeg", -1.25, 0, 0, true); setBoneCharDelta("LeftLeg", 0.16);
+        setBoneCharDelta("RightUpLeg", 0.15, 0, 0, true); setBoneCharDelta("RightLeg", 1.42);
+        setBoneCharDelta("LeftArm", -0.22, 0, lDown + 0.08, true);
+        setBoneCharDelta("LeftForeArm", -0.52, 0, lDown + 0.12);
+        setBoneCharDelta("RightArm", -1.25, -0.1, rDown - 0.08, true);
+        setBoneCharDelta("RightForeArm", -1.45, -0.12, rDown - 0.06);
         return;
       }
 
       if (effectivePose === "sit") {
-        model.position.y = THREE.MathUtils.lerp(model.position.y, basePosY - 0.56, Math.min(1, dt * 8));
-        model.rotation.x = THREE.MathUtils.lerp(model.rotation.x, -0.04, Math.min(1, dt * 8));
+        model.position.y = THREE.MathUtils.lerp(model.position.y, basePosY - 0.45, Math.min(1, dt * 8));
+        model.rotation.x = THREE.MathUtils.lerp(model.rotation.x, -0.02, Math.min(1, dt * 8));
         setBoneCharDelta("Spine", 0.06, 0, 0, true);
-        setBoneCharDelta("Head", Math.sin(animPhase * 0.6) * 0.04, Math.sin(animPhase * 0.4) * 0.14, 0);
-        setBoneCharDelta("LeftUpLeg", -1.4, 0, -0.1, true); setBoneCharDelta("LeftLeg", 1.25);
-        setBoneCharDelta("RightUpLeg", -1.4, 0, 0.1, true); setBoneCharDelta("RightLeg", 1.25);
-        setBoneCharDelta("LeftArm", -0.55, 0.12, leftDropZ * 0.8, true);
-        setBoneCharDelta("LeftForeArm", -1.05, 0.25, leftForeDropZ * 0.55);
-        setBoneCharDelta("RightArm", -0.55, -0.12, rightDropZ * 0.8, true);
-        setBoneCharDelta("RightForeArm", -1.05, -0.25, rightForeDropZ * 0.55);
+        setBoneCharDelta("Head", Math.sin(animPhase * 0.6) * 0.04, Math.sin(animPhase * 0.4) * 0.12, 0);
+        setBoneCharDelta("LeftUpLeg", -1.42, 0, -0.08, true); setBoneCharDelta("LeftLeg", 0.18);
+        setBoneCharDelta("RightUpLeg", -1.42, 0, 0.08, true); setBoneCharDelta("RightLeg", 0.18);
+        setBoneCharDelta("LeftArm", -0.45, 0.08, lDown + 0.12, true);
+        setBoneCharDelta("LeftForeArm", -0.95, 0.18, lDown + 0.18);
+        setBoneCharDelta("RightArm", -0.45, -0.08, rDown - 0.12, true);
+        setBoneCharDelta("RightForeArm", -0.95, -0.18, rDown - 0.18);
         return;
       }
 
       if (effectivePose === "wave") {
         model.position.y = THREE.MathUtils.lerp(model.position.y, basePosY, Math.min(1, dt * 8));
         model.rotation.x = THREE.MathUtils.lerp(model.rotation.x, 0, Math.min(1, dt * 8));
-        setBoneCharDelta("Spine", 0, 0, -0.05, true);
-        setBoneCharDelta("Head", -0.05, 0.08, 0.1);
+        setBoneCharDelta("Spine", 0, 0, -0.04, true);
+        setBoneCharDelta("Head", -0.05, 0.08, 0.08);
         setBoneCharDelta("LeftUpLeg", 0, 0, 0, true); setBoneCharDelta("LeftLeg", 0);
         setBoneCharDelta("RightUpLeg", 0, 0, 0, true); setBoneCharDelta("RightLeg", 0);
-        setBoneCharDelta("LeftArm", -0.08, 0, leftDropZ, true);
-        setBoneCharDelta("LeftForeArm", -0.38, 0.1, leftForeDropZ);
+        setBoneCharDelta("LeftArm", -0.08, 0, lDown, true);
+        setBoneCharDelta("LeftForeArm", -0.34, 0.1, lDown + 0.06);
         const w = Math.sin(animPhase * 3.4);
-        setBoneCharDelta("RightArm", -0.28, 0, isFemale ? -1.15 : -2.1, true);
-        setBoneCharDelta("RightForeArm", -0.38, 0, (isFemale ? -1.45 : -1.9) + w * 0.36);
+        setBoneCharDelta("RightArm", 0.22, 0, isFemale ? -1.15 : -2.1, true);
+        setBoneCharDelta("RightForeArm", 0.26, 0, (isFemale ? -1.75 : -2.55) + w * 0.26);
         return;
       }
 
       if (effectivePose === "heart") {
         model.position.y = THREE.MathUtils.lerp(model.position.y, basePosY + Math.abs(Math.sin(animPhase)) * 0.04, Math.min(1, dt * 8));
         model.rotation.x = THREE.MathUtils.lerp(model.rotation.x, 0, Math.min(1, dt * 8));
-        setBoneCharDelta("Spine", -0.06, 0, 0, true);
-        setBoneCharDelta("Head", -0.08, 0, Math.sin(animPhase) * 0.07);
-        setBoneCharDelta("LeftUpLeg", 0, 0, -0.06, true); setBoneCharDelta("LeftLeg", 0);
-        setBoneCharDelta("RightUpLeg", 0, 0, 0.06, true); setBoneCharDelta("RightLeg", 0);
-        setBoneCharDelta("LeftArm", -0.18, 0, isFemale ? 1.05 : 2.05, true);
-        setBoneCharDelta("LeftForeArm", -0.18, 0, isFemale ? 2.35 : 2.65);
-        setBoneCharDelta("RightArm", -0.18, 0, isFemale ? -1.05 : -2.05, true);
-        setBoneCharDelta("RightForeArm", -0.18, 0, isFemale ? -2.35 : -2.65);
+        setBoneCharDelta("Spine", -0.05, 0, 0, true);
+        setBoneCharDelta("Head", -0.06, 0, Math.sin(animPhase) * 0.06);
+        setBoneCharDelta("LeftUpLeg", 0, 0, -0.05, true); setBoneCharDelta("LeftLeg", 0);
+        setBoneCharDelta("RightUpLeg", 0, 0, 0.05, true); setBoneCharDelta("RightLeg", 0);
+        setBoneCharDelta("LeftArm", 0.18, 0, isFemale ? 1.05 : 2.05, true);
+        setBoneCharDelta("LeftForeArm", 0.2, 0, isFemale ? 2.35 : 3.05);
+        setBoneCharDelta("RightArm", 0.18, 0, isFemale ? -1.05 : -2.05, true);
+        setBoneCharDelta("RightForeArm", 0.2, 0, isFemale ? -2.35 : -3.05);
         return;
       }
 
       if (effectivePose === "kiss") {
-        // Tender romantic kiss pose: gentle forward lean, slight opposite head tilt, embracing arms!
-        const sway = Math.sin(animPhase * 0.9) * 0.03;
+        // Tender romantic kiss pose: gentle forward lean, same local head tilt -> opposite world tilt!
+        const sway = Math.sin(animPhase * 0.9) * 0.025;
         model.position.y = THREE.MathUtils.lerp(model.position.y, basePosY, Math.min(1, dt * 8));
-        model.rotation.x = THREE.MathUtils.lerp(model.rotation.x, 0.06, Math.min(1, dt * 8));
-        setBoneCharDelta("Spine", 0.14, 0, sway, true);
-        setBoneCharDelta("Head", 0.06, 0, isPartner ? -0.18 : 0.18);
+        model.rotation.x = THREE.MathUtils.lerp(model.rotation.x, 0.05, Math.min(1, dt * 8));
+        setBoneCharDelta("Spine", 0.12, 0, sway, true);
+        setBoneCharDelta("Head", 0.06, 0, 0.18);
         setBoneCharDelta("LeftUpLeg", 0, 0, -0.02, true); setBoneCharDelta("LeftLeg", 0.03);
         setBoneCharDelta("RightUpLeg", 0, 0, 0.02, true); setBoneCharDelta("RightLeg", 0.03);
-        setBoneCharDelta("LeftArm", -0.82, 0.25, leftDropZ * 0.45, true);
-        setBoneCharDelta("LeftForeArm", -1.18, 0.45, 0);
-        setBoneCharDelta("RightArm", -0.82, -0.25, rightDropZ * 0.45, true);
-        setBoneCharDelta("RightForeArm", -1.18, -0.45, 0);
+        setBoneCharDelta("LeftArm", -0.78, 0.18, lDown + 0.14, true);
+        setBoneCharDelta("LeftForeArm", -1.12, 0.35, lDown + 0.22);
+        setBoneCharDelta("RightArm", -0.78, -0.18, rDown - 0.14, true);
+        setBoneCharDelta("RightForeArm", -1.12, -0.35, rDown - 0.22);
         return;
       }
 
       if (effectivePose === "toast") {
-        // Happy New Year 2027 Cheers / Toast pose!
-        const bob = Math.sin(animPhase * 1.8) * 0.04;
-        model.position.y = basePosY + Math.abs(bob) * 0.4;
+        const bob = Math.sin(animPhase * 1.8) * 0.035;
+        model.position.y = basePosY + Math.abs(bob) * 0.35;
         model.rotation.x = 0;
-        setBoneCharDelta("Spine", -0.05, 0, bob * 0.5, true);
-        setBoneCharDelta("Head", -0.1, 0, bob * 0.4);
+        setBoneCharDelta("Spine", -0.04, 0, bob * 0.4, true);
+        setBoneCharDelta("Head", -0.08, 0, bob * 0.3);
         setBoneCharDelta("LeftUpLeg", 0, 0, -0.04, true); setBoneCharDelta("LeftLeg", 0);
         setBoneCharDelta("RightUpLeg", 0, 0, 0.04, true); setBoneCharDelta("RightLeg", 0);
-        setBoneCharDelta("LeftArm", -0.25, 0, leftDropZ * 0.85, true);
-        setBoneCharDelta("LeftForeArm", -0.65, 0.2, leftForeDropZ * 0.5);
-        setBoneCharDelta("RightArm", -1.45, -0.12, rightDropZ * 0.22, true);
-        setBoneCharDelta("RightForeArm", -1.85 + bob * 3.0, -0.15, 0.08);
+        setBoneCharDelta("LeftArm", -0.22, 0, lDown + 0.08, true);
+        setBoneCharDelta("LeftForeArm", -0.58, 0.14, lDown + 0.14);
+        setBoneCharDelta("RightArm", -1.35, -0.1, rDown - 0.1, true);
+        setBoneCharDelta("RightForeArm", -1.78 + bob * 2.5, -0.12, rDown - 0.06);
         return;
       }
 
       if (effectivePose === "cheer") {
-        // Excited New Year 2027 celebration jump & arms high!
         const hp = Math.abs(Math.sin(animPhase * 2.4));
-        model.position.y = basePosY + hp * 0.22;
+        model.position.y = basePosY + hp * 0.2;
         model.rotation.x = 0;
-        setBoneCharDelta("Spine", -0.08, 0, Math.sin(animPhase * 1.2) * 0.06, true);
-        setBoneCharDelta("Head", -0.16, 0, 0);
-        setBoneCharDelta("LeftUpLeg", -hp * 0.14, 0, -0.08, true); setBoneCharDelta("LeftLeg", hp * 0.26);
-        setBoneCharDelta("RightUpLeg", -hp * 0.14, 0, 0.08, true); setBoneCharDelta("RightLeg", hp * 0.26);
-        setBoneCharDelta("LeftArm", -0.22, 0, isFemale ? 1.32 : 2.32, true);
-        setBoneCharDelta("LeftForeArm", -0.2, 0, isFemale ? 1.48 : 2.48);
-        setBoneCharDelta("RightArm", -0.22, 0, isFemale ? -1.32 : -2.32, true);
-        setBoneCharDelta("RightForeArm", -0.2, 0, isFemale ? -1.48 : -2.48);
+        setBoneCharDelta("Spine", -0.06, 0, Math.sin(animPhase * 1.2) * 0.05, true);
+        setBoneCharDelta("Head", -0.14, 0, 0);
+        setBoneCharDelta("LeftUpLeg", -hp * 0.14, 0, -0.08, true); setBoneCharDelta("LeftLeg", hp * 0.24);
+        setBoneCharDelta("RightUpLeg", -hp * 0.14, 0, 0.08, true); setBoneCharDelta("RightLeg", hp * 0.24);
+        setBoneCharDelta("LeftArm", 0.2, 0, isFemale ? 1.32 : 2.32, true);
+        setBoneCharDelta("LeftForeArm", 0.22, 0, isFemale ? 1.48 : 2.48);
+        setBoneCharDelta("RightArm", 0.2, 0, isFemale ? -1.32 : -2.32, true);
+        setBoneCharDelta("RightForeArm", 0.22, 0, isFemale ? -1.48 : -2.48);
         return;
       }
 
       if (effectivePose === "waltz") {
-        // Synchronized romantic couple dance sway!
         const d = Math.sin(animPhase * 1.45);
         const dc = Math.cos(animPhase * 1.45);
         model.position.y = basePosY + Math.abs(d) * 0.04;
@@ -693,38 +728,38 @@ export function instantiateGLBCharacter(gender = "male", isPartner = false, init
         setBoneCharDelta("Head", -0.04, -d * 0.1, isPartner ? -0.08 : 0.08);
         setBoneCharDelta("LeftUpLeg", d * 0.16, 0, -0.04, true); setBoneCharDelta("LeftLeg", Math.max(0, -d) * 0.26);
         setBoneCharDelta("RightUpLeg", -d * 0.16, 0, 0.04, true); setBoneCharDelta("RightLeg", Math.max(0, d) * 0.26);
-        setBoneCharDelta("LeftArm", -0.92 + d * 0.12, 0.22, leftDropZ * 0.35, true);
-        setBoneCharDelta("LeftForeArm", -1.15, 0.35, 0);
-        setBoneCharDelta("RightArm", -0.78 - d * 0.12, -0.3, rightDropZ * 0.32, true);
-        setBoneCharDelta("RightForeArm", -1.05, -0.25, 0);
+        setBoneCharDelta("LeftArm", -0.88 + d * 0.1, 0.18, lDown + 0.18, true);
+        setBoneCharDelta("LeftForeArm", -1.12, 0.28, lDown + 0.24);
+        setBoneCharDelta("RightArm", -0.76 - d * 0.1, -0.22, rDown - 0.18, true);
+        setBoneCharDelta("RightForeArm", -1.04, -0.2, rDown - 0.24);
         return;
       }
 
       if (effectivePose === "hug") {
         model.position.y = THREE.MathUtils.lerp(model.position.y, basePosY, Math.min(1, dt * 8));
-        model.rotation.x = THREE.MathUtils.lerp(model.rotation.x, 0.1, Math.min(1, dt * 8));
+        model.rotation.x = THREE.MathUtils.lerp(model.rotation.x, 0.08, Math.min(1, dt * 8));
         setBoneCharDelta("Spine", 0.08, 0, 0, true);
-        setBoneCharDelta("Head", -0.08, 0, 0.08);
+        setBoneCharDelta("Head", -0.06, 0, 0.08);
         setBoneCharDelta("LeftUpLeg", 0, 0, 0, true); setBoneCharDelta("LeftLeg", 0);
         setBoneCharDelta("RightUpLeg", 0, 0, 0, true); setBoneCharDelta("RightLeg", 0);
-        setBoneCharDelta("LeftArm", -1.25, 0.38, leftDropZ * 0.35, true);
-        setBoneCharDelta("LeftForeArm", -1.35, 0.65, 0);
-        setBoneCharDelta("RightArm", -1.25, -0.38, rightDropZ * 0.35, true);
-        setBoneCharDelta("RightForeArm", -1.35, -0.65, 0);
+        setBoneCharDelta("LeftArm", -1.12, 0.28, lDown + 0.16, true);
+        setBoneCharDelta("LeftForeArm", -1.28, 0.52, lDown + 0.24);
+        setBoneCharDelta("RightArm", -1.12, -0.28, rDown - 0.16, true);
+        setBoneCharDelta("RightForeArm", -1.28, -0.52, rDown - 0.24);
         return;
       }
 
       if (effectivePose === "peace") {
         model.position.y = THREE.MathUtils.lerp(model.position.y, basePosY, Math.min(1, dt * 8));
         model.rotation.x = 0;
-        setBoneCharDelta("Spine", 0, -0.18, 0.08, true);
-        setBoneCharDelta("Head", -0.04, 0.14, -0.12);
-        setBoneCharDelta("LeftUpLeg", -0.14, 0, -0.08, true); setBoneCharDelta("LeftLeg", 0.18);
-        setBoneCharDelta("RightUpLeg", 0.08, 0, 0.08, true); setBoneCharDelta("RightLeg", 0);
-        setBoneCharDelta("LeftArm", -0.25, 0, leftDropZ * 0.85, true);
-        setBoneCharDelta("LeftForeArm", -0.78, 0.32, leftForeDropZ * 0.6);
-        setBoneCharDelta("RightArm", -1.1, -0.25, rightDropZ * 0.2, true);
-        setBoneCharDelta("RightForeArm", -1.85, 0.18, -0.2);
+        setBoneCharDelta("Spine", 0, -0.16, 0.06, true);
+        setBoneCharDelta("Head", -0.04, 0.12, -0.1);
+        setBoneCharDelta("LeftUpLeg", -0.12, 0, -0.06, true); setBoneCharDelta("LeftLeg", 0.16);
+        setBoneCharDelta("RightUpLeg", 0.06, 0, 0.06, true); setBoneCharDelta("RightLeg", 0);
+        setBoneCharDelta("LeftArm", -0.22, 0, lDown + 0.08, true);
+        setBoneCharDelta("LeftForeArm", -0.72, 0.26, lDown + 0.16);
+        setBoneCharDelta("RightArm", -1.05, -0.2, rDown - 0.12, true);
+        setBoneCharDelta("RightForeArm", -1.78, 0.14, rDown - 0.08);
         return;
       }
 
@@ -737,10 +772,10 @@ export function instantiateGLBCharacter(gender = "male", isPartner = false, init
         setBoneCharDelta("Head", -0.06, -d * 0.16, -d * 0.09);
         setBoneCharDelta("LeftUpLeg", d * 0.24, 0, -0.07, true); setBoneCharDelta("LeftLeg", Math.max(0, -d) * 0.42);
         setBoneCharDelta("RightUpLeg", -d * 0.24, 0, 0.07, true); setBoneCharDelta("RightLeg", Math.max(0, d) * 0.42);
-        setBoneCharDelta("LeftArm", -0.95 + d * 0.52, 0.15, leftDropZ * 0.45, true);
-        setBoneCharDelta("LeftForeArm", -1.35 + dc * 0.35, 0.25, leftForeDropZ * 0.3);
-        setBoneCharDelta("RightArm", -0.95 - d * 0.52, -0.15, rightDropZ * 0.45, true);
-        setBoneCharDelta("RightForeArm", -1.35 - dc * 0.35, -0.25, rightForeDropZ * 0.3);
+        setBoneCharDelta("LeftArm", -0.92 + d * 0.45, 0.12, lDown + 0.18, true);
+        setBoneCharDelta("LeftForeArm", -1.28 + dc * 0.3, 0.2, lDown + 0.22);
+        setBoneCharDelta("RightArm", -0.92 - d * 0.45, -0.12, rDown - 0.18, true);
+        setBoneCharDelta("RightForeArm", -1.28 - dc * 0.3, -0.2, rDown - 0.22);
         return;
       }
 
@@ -757,10 +792,10 @@ export function instantiateGLBCharacter(gender = "male", isPartner = false, init
         setBoneCharDelta("Head", -0.22, 0, 0);
         setBoneCharDelta("LeftUpLeg", s * 0.46, 0, 0, true); setBoneCharDelta("LeftLeg", 0.32);
         setBoneCharDelta("RightUpLeg", -s * 0.46, 0, 0, true); setBoneCharDelta("RightLeg", 0.32);
-        setBoneCharDelta("LeftArm", -1.35 + s * 0.78, 0, leftDropZ * 0.35, true);
-        setBoneCharDelta("LeftForeArm", -1.55 + s * 0.55, 0, leftForeDropZ * 0.2);
-        setBoneCharDelta("RightArm", -1.35 - s * 0.78, 0, rightDropZ * 0.35, true);
-        setBoneCharDelta("RightForeArm", -1.55 - s * 0.55, 0, rightForeDropZ * 0.2);
+        setBoneCharDelta("LeftArm", -1.3 + s * 0.72, 0, lDown + 0.25, true);
+        setBoneCharDelta("LeftForeArm", -1.5 + s * 0.5, 0, lDown + 0.22);
+        setBoneCharDelta("RightArm", -1.3 - s * 0.72, 0, rDown - 0.25, true);
+        setBoneCharDelta("RightForeArm", -1.5 - s * 0.5, 0, rDown - 0.22);
       } else if (moving) {
         const legAmp = sprinting ? 0.7 : 0.48;
         const armAmp = sprinting ? 0.88 : 0.58;

@@ -45,7 +45,7 @@ function heightToNormalTexture(heightCanvas, strength = 2.8, repeatX = 1, repeat
       const invLen = 1.0 / Math.hypot(dx, dy, 1.0);
       const i = (y * w + x) * 4;
       dst[i] = Math.floor((-dx * invLen * 0.5 + 0.5) * 255);
-      dst[i + 1] = Math.floor((-dy * invLen * 0.5 + 0.5) * 255);
+      dst[i + 1] = Math.floor((dy * invLen * 0.5 + 0.5) * 255);
       dst[i + 2] = Math.floor((invLen * 0.5 + 0.5) * 255);
       dst[i + 3] = 255;
     }
@@ -382,14 +382,17 @@ export function createFernTexture() {
   return tex;
 }
 
+let _cachedSoftParticleTex = null;
 export function createSoftParticleTexture() {
+  if (_cachedSoftParticleTex) return _cachedSoftParticleTex;
   const { c, ctx } = makeCanvas(64, 64);
   const g = ctx.createRadialGradient(32, 32, 2, 32, 32, 31);
   g.addColorStop(0, "rgba(255,255,255,1)");
   g.addColorStop(0.35, "rgba(255,255,255,0.52)");
   g.addColorStop(1, "rgba(255,255,255,0)");
   ctx.fillStyle = g; ctx.fillRect(0, 0, 64, 64);
-  return new THREE.CanvasTexture(c);
+  _cachedSoftParticleTex = new THREE.CanvasTexture(c);
+  return _cachedSoftParticleTex;
 }
 
 export function createFootprintTexture() {

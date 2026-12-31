@@ -104,9 +104,10 @@ export function createActivities(scene) {
     new THREE.MeshStandardMaterial({ color: 0xd94862, roughness: 0.9 })
   );
   const innerBlanket = new THREE.Mesh(
-    new THREE.BoxGeometry(4.4, 0.09, 3.2),
+    new THREE.BoxGeometry(4.4, 0.14, 3.2),
     new THREE.MeshStandardMaterial({ color: 0xfff5e6, roughness: 0.9 })
   );
+  innerBlanket.position.y = 0.025;
   const pBasket = new THREE.Mesh(new THREE.BoxGeometry(1.0, 0.65, 0.72), woodMat);
   pBasket.position.set(-1.1, 0.36, -0.5); pBasket.castShadow = true;
   const pLamp = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.24, 0.48, 8), burnerMat);
@@ -232,9 +233,9 @@ export function createActivities(scene) {
   const diyas = [];
   const diyaBaseMat = new THREE.MeshStandardMaterial({ color: 0xff8fab, roughness: 0.55 });
   for (let i = 0; i < 12; i++) {
-    const dx = 18 + (i % 4) * 9 + (rand() - 0.5) * 4;
-    const dz = 286 + Math.floor(i / 4) * 10 + (rand() - 0.5) * 4;
     const dg = new THREE.Group();
+    const dx = 32 + (i % 4) * 9 + (rand() - 0.5) * 4;
+    const dz = 304 + Math.floor(i / 4) * 10 + (rand() - 0.5) * 4;
     const petal = new THREE.Mesh(new THREE.CylinderGeometry(0.55, 0.25, 0.18, 8), diyaBaseMat);
     const flame = new THREE.Mesh(new THREE.SphereGeometry(0.18, 6, 6), burnerMat);
     flame.position.y = 0.24;
@@ -291,6 +292,7 @@ export function createActivities(scene) {
       depthWrite: false,
     });
     const pts = new THREE.Points(geo, mat);
+    pts.frustumCulled = false;
     scene.add(pts);
     fireworks.push({ pts, vel, life: 2.3 });
     fwFlashLight.color.setHex(chosenCol);
@@ -341,14 +343,18 @@ export function createActivities(scene) {
 
   const nyGroup = new THREE.Group();
   const buildBannerArch = (x, z, rotY, width, headline, subline) => {
-    const gy = getTerrainHeight(x, z);
+    const gyL = getTerrainHeight(x - width * 0.5, z);
+    const gyR = getTerrainHeight(x + width * 0.5, z);
+    const gy = Math.max(gyL, gyR);
     const g = new THREE.Group();
     g.position.set(x, gy, z);
     g.rotation.y = rotY;
     const poleMat = new THREE.MeshStandardMaterial({ color: 0x3b281c, roughness: 0.8 });
-    [-width * 0.5, width * 0.5].forEach((px) => {
-      const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.2, 6.4, 8), poleMat);
-      pole.position.set(px, 3.2, 0); pole.castShadow = true;
+    [-width * 0.5, width * 0.5].forEach((px, pi) => {
+      const localGround = (pi === 0 ? gyL : gyR) - gy;
+      const poleH = 6.4 - localGround;
+      const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.2, poleH, 8), poleMat);
+      pole.position.set(px, localGround + poleH * 0.5, 0); pole.castShadow = true;
       const cap = new THREE.Mesh(new THREE.SphereGeometry(0.28, 8, 8), burnerMat);
       cap.position.set(px, 6.5, 0);
       g.add(pole, cap);
@@ -363,10 +369,10 @@ export function createActivities(scene) {
     nyGroup.add(g);
   };
 
-  // Grand New Year 2027 Archway Banners at Spawn, Temple & Harbor Village!
+  // Grand New Year 2027 Archway Banners at Spawn, Temple & outside Harbor Village Gate!
   buildBannerArch(0, 152, 0, 9.6, "HAPPY NEW YEAR 2027", "Love, Light & New Adventures ♥");
   buildBannerArch(TEMPLE_POS.x, TEMPLE_POS.z + 16, 0, 10.6, "✨ 2027 WITH YOU ✨", "Will You Be My Forever?");
-  buildBannerArch(VILLAGE_POS.x, VILLAGE_POS.z + 24, 0, 9.2, "CHEERS TO 2027!", "Joy, Fireworks & Romance");
+  buildBannerArch(VILLAGE_POS.x, VILLAGE_POS.z + 38, 0, 9.2, "CHEERS TO 2027!", "Joy, Fireworks & Romance");
 
   // Standing Glowing Street Posters
   const posterTex = makeNewYearBannerTex("2027", "HAPPY NEW YEAR ♥", "#ff8fab");
@@ -385,7 +391,7 @@ export function createActivities(scene) {
   const fPotMat = new THREE.MeshStandardMaterial({ color: 0xb91c1c, roughness: 0.5 });
   const fountainSpots = [
     [-5.5, 154], [5.5, 154], [TEMPLE_POS.x - 6, TEMPLE_POS.z + 15],
-    [TEMPLE_POS.x + 6, TEMPLE_POS.z + 15], [VILLAGE_POS.x - 5, VILLAGE_POS.z + 22], [VILLAGE_POS.x + 5, VILLAGE_POS.z + 22],
+    [TEMPLE_POS.x + 6, TEMPLE_POS.z + 15], [VILLAGE_POS.x - 5.5, VILLAGE_POS.z + 38], [VILLAGE_POS.x + 5.5, VILLAGE_POS.z + 38],
   ];
   const sparkCount = 26;
   fountainSpots.forEach(([fx, fz], fi) => {
@@ -396,7 +402,7 @@ export function createActivities(scene) {
     for (let i = 0; i < sparkCount; i++) sSeeds.push({ a: rand() * Math.PI * 2, sp: 1.8 + rand() * 2.2, off: rand() * 2 });
     const sGeo = new THREE.BufferGeometry(); sGeo.setAttribute("position", new THREE.BufferAttribute(sPos, 3));
     const sMat = new THREE.PointsMaterial({ color: fi % 2 === 0 ? 0xffd166 : 0xff8fab, size: 0.48, map: softTex, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false });
-    const pts = new THREE.Points(sGeo, sMat); nyGroup.add(pts);
+    const pts = new THREE.Points(sGeo, sMat); pts.frustumCulled = false; nyGroup.add(pts);
     fountains.push({ pts, sGeo, sSeeds, fx, fy, fz });
   });
   scene.add(nyGroup);
@@ -411,7 +417,7 @@ export function createActivities(scene) {
   }
   const confGeo = new THREE.BufferGeometry(); confGeo.setAttribute("position", new THREE.BufferAttribute(confPos, 3));
   const confMat = new THREE.PointsMaterial({ color: 0xffe066, size: 0.65, transparent: true, opacity: 0.0, depthWrite: false });
-  const confPts = new THREE.Points(confGeo, confMat); scene.add(confPts);
+  const confPts = new THREE.Points(confGeo, confMat); confPts.frustumCulled = false; scene.add(confPts);
   let confettiLife = 0;
   function triggerConfettiShower(cx, cy, cz) {
     confettiLife = 6.5;
@@ -451,7 +457,7 @@ export function createActivities(scene) {
   const bRingMat = new THREE.MeshStandardMaterial({ color: 0xfacc15, emissive: 0xf59e0b, emissiveIntensity: 1.1, metalness: 0.8, roughness: 0.2 });
   [
     [0, 128, 0], [18, 92, 0.4], [32, 48, 0.2], [8, 12, -0.3],
-    [-46, 124, 0.5], [-84, 86, 0.3], [78, 128, -0.4], [148, 98, 0.6],
+    [-46, 124, 0.5], [-84, 86, 0.3], [78, 128, -0.4], [148, 76, 0.0],
   ].forEach(([rx, rz, rot], i) => {
     const ry = Math.max(WATER_LEVEL + 1.5, getTerrainHeight(rx, rz)) + 2.6;
     const m = new THREE.Mesh(bRingGeo, bRingMat);
@@ -544,7 +550,7 @@ export function createActivities(scene) {
           cp[i * 3 + 2] += Math.cos(time * 2.1 + i) * 1.2 * dt;
         }
         confGeo.attributes.position.needsUpdate = true;
-        confMat.opacity = Math.min(1, confettiLife * 0.5);
+        confMat.opacity = confettiLife > 0 ? Math.min(1, confettiLife * 0.5) : 0;
       }
       // Subtle burner flicker on balloon
       burnerLight.intensity = 2.0 + Math.sin(time * 12) * 0.6;

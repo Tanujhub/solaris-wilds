@@ -17,6 +17,7 @@ export class MultiplayerManager {
     this.connected = false;
     this.remoteState = null;
     this.sendTimer = 0;
+    this.hostRetries = 0;
     this.callbacks = callbacks;
   }
 
@@ -49,8 +50,12 @@ export class MultiplayerManager {
     });
 
     conn.on("error", () => {
+      const wasConnected = this.connected;
       this.connected = false;
+      this.remoteState = null;
+      this.conn = null;
       this._notifyStatus("Connection error. Try again.", true, false);
+      if (wasConnected && this.callbacks.onDisconnect) this.callbacks.onDisconnect();
     });
   }
 
@@ -86,16 +91,21 @@ export class MultiplayerManager {
     });
 
     this.peer.on("connection", (conn) => {
-      if (this.conn && this.connected) {
-        conn.close();
-        return;
+      if (this.conn) {
+        if (this.connected) { conn.close(); return; }
+        try { this.conn.close(); } catch { /* ignore */ }
       }
       this._wireConnection(conn);
     });
 
     this.peer.on("error", (err) => {
       if (err && err.type === "unavailable-id") {
-        this.hostRoom(); // retry with fresh code
+        if (this.hostRetries < 5) {
+          this.hostRetries++;
+          this.hostRoom();
+        } else {
+          this._notifyStatus("Could not find a free room code. Try again.", true);
+        }
       } else {
         this._notifyStatus("Network error creating room.", true);
       }

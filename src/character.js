@@ -437,8 +437,8 @@ export function createCharacterMesh(gender = "male", isPartner = false) {
 }
 
 export function animateCharacterDetails(charGroup, elapsed, moving, sprinting) {
-  const d = charGroup.userData;
-  if (!d) return;
+  const d = charGroup && charGroup.userData;
+  if (!d || !d.eyeL || !d.eyeR) return;
   const cycle = (elapsed + d.blinkOffset) % 3.8;
   const sy = cycle > 3.65 ? 0.14 : 1.0;
   d.eyeL.scale.y = sy;

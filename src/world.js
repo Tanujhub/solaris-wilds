@@ -176,7 +176,7 @@ export function createEnvironment(scene, renderer) {
       varying vec3 vWorldPos;
       void main() {
         vec3 dir = normalize(vWorldPos);
-        float h = pow(max(dir.y, 0.0), 0.52);
+        float h = pow(max(dir.y, 0.0001), 0.52);
         vec3 baseTop = mix(uTopColor, vec3(0.18, 0.22, 0.28), uRain * 0.72);
         vec3 baseHor = mix(uHorizonColor, vec3(0.42, 0.47, 0.54), uRain * 0.65);
         vec3 col = mix(baseHor, baseTop, h);
@@ -188,8 +188,8 @@ export function createEnvironment(scene, renderer) {
         // Solar halo + crisp disc (dimmed during rain)
         float sunAmt = max(dot(dir, normalize(uSunDir)), 0.0);
         float sunVis = 1.0 - uRain * 0.85;
-        col += uSunColor * pow(sunAmt, 12.0) * 0.38 * sunVis;
-        col += uSunColor * pow(sunAmt, 64.0) * 0.55 * sunVis;
+        col += uSunColor * pow(max(sunAmt, 0.0001), 12.0) * 0.38 * sunVis;
+        col += uSunColor * pow(max(sunAmt, 0.0001), 64.0) * 0.55 * sunVis;
         col += vec3(1.0, 0.97, 0.88) * smoothstep(0.9968, 0.9991, sunAmt) * 1.65 * sunVis;
 
         gl_FragColor = vec4(col, 1.0);
@@ -616,7 +616,7 @@ export function createWater(scene, heightTex) {
       float causticPattern(vec2 p, float t) {
         float c1 = sin(p.x * 1.4 + t * 1.6 + cos(p.y * 1.1 - t * 1.2));
         float c2 = cos(p.y * 1.6 - t * 1.3 + sin(p.x * 1.3 + t * 1.5));
-        return pow(max(0.0, (c1 * c2) * 0.5 + 0.5), 4.0);
+        return pow(max(0.0001, (c1 * c2) * 0.5 + 0.5), 4.0);
       }
 
       void main() {
@@ -635,27 +635,28 @@ export function createWater(scene, heightTex) {
         n.x += microX;
         n.z += microZ;
 
-        // Interactive player ripple
-        float pDist = length(vWorldPos.xz - uPlayerPos.xz);
+        // Interactive player ripple (NaN-safe normalize)
+        vec2 pOff = vWorldPos.xz - uPlayerPos.xz;
+        float pDist = length(pOff);
         float pRipple = sin(pDist * 3.4 - uTime * 8.5) * exp(-pDist * 0.24) * uPlayerInWater;
-        n.xz += normalize(vWorldPos.xz - uPlayerPos.xz + 0.001) * pRipple * 0.16;
+        if (pDist > 0.001) n.xz += (pOff / pDist) * pRipple * 0.16;
 
-        // Subtle raindrop splash rings
+        // Subtle raindrop splash rings (NaN-safe normalize)
         if (uRain > 0.01) {
           vec2 cell = fract(vWorldPos.xz * 0.28) - 0.5;
           float rr = length(cell);
           float pulse = fract(uTime * 1.9 + sin(dot(floor(vWorldPos.xz * 0.28), vec2(12.9, 78.2))) * 4.1);
           float ring = smoothstep(0.06, 0.0, abs(rr - pulse * 0.42)) * (1.0 - pulse) * uRain;
-          n.xz += normalize(cell + 0.001) * ring * 0.28;
+          if (rr > 0.001) n.xz += (cell / rr) * ring * 0.28;
         }
         n = normalize(n);
 
         vec3 viewDir = normalize(cameraPosition - vWorldPos);
-        float fresnel = pow(1.0 - max(dot(viewDir, n), 0.0), 3.6);
+        float fresnel = pow(max(0.0001, 1.0 - max(dot(viewDir, n), 0.0)), 3.6);
 
         // Depth-based color gradient
         float depthT = clamp(depth / 11.5, 0.0, 1.0);
-        vec3 col = mix(uShallowColor, uDeepColor, pow(depthT, 0.72));
+        vec3 col = mix(uShallowColor, uDeepColor, pow(max(depthT, 0.0001), 0.72));
 
         // Dancing caustics on shallow seabed
         float causticVis = (1.0 - smoothstep(0.0, 5.2, depth)) * (1.0 - uRain * 0.65);
@@ -664,7 +665,7 @@ export function createWater(scene, heightTex) {
 
         // Sun specular glints
         vec3 halfVec = normalize(normalize(uSunDir) + viewDir);
-        float spec = pow(max(dot(n, halfVec), 0.0), 110.0);
+        float spec = pow(max(dot(n, halfVec), 0.0001), 110.0);
         col += uSunColor * spec * 1.65 * (1.0 - uRain * 0.65);
 
         // Sky Fresnel reflection
@@ -681,7 +682,8 @@ export function createWater(scene, heightTex) {
 
         // Soft exponential distance fog matching the scene atmosphere
         float camDist = length(cameraPosition - vWorldPos);
-        float fogFactor = 1.0 - exp(-pow(camDist * uFogDensity, 2.0));
+        float fd = camDist * uFogDensity;
+        float fogFactor = 1.0 - exp(-(fd * fd));
         col = mix(col, uFogColor, clamp(fogFactor, 0.0, 1.0));
 
         float alpha = mix(0.62, 0.95, clamp(depth / 3.8 + fresnel * 0.4, 0.0, 1.0));
